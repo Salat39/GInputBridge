@@ -1128,7 +1128,7 @@ class App : Application(), ImageLoaderFactory {
                 .collect { seatMemoryStock = it }
         }
         launch {
-            dataStore.getValueFlow(GeneralPrefs.CAR_MODEL, "").collect { raw ->
+            dataStore.getValueFlow(GeneralPrefs.DETECTED_CAR_MODEL, "").collect { raw ->
                 val model = raw.takeIf { it.isNotEmpty() }
                     ?.let { runCatching { CarModel.valueOf(it) }.getOrNull() }
                 ModelHelper.setCarModel(model)
@@ -1137,7 +1137,7 @@ class App : Application(), ImageLoaderFactory {
     }
 
     private suspend fun ensureCarModel() {
-        val raw = dataStore.getValueFlow(GeneralPrefs.CAR_MODEL, "").first()
+        val raw = dataStore.getValueFlow(GeneralPrefs.DETECTED_CAR_MODEL, "").first()
         val known = raw.takeIf { it.isNotEmpty() }
             ?.let { runCatching { CarModel.valueOf(it) }.getOrNull() }
         if (known != null) {
@@ -1148,7 +1148,7 @@ class App : Application(), ImageLoaderFactory {
 
         val detected = ModelHelper.detectFromSystem()
         if (detected != null) {
-            dataStore.saveValue(GeneralPrefs.CAR_MODEL, detected.name)
+            dataStore.saveValue(GeneralPrefs.DETECTED_CAR_MODEL, detected.name)
         }
         ModelHelper.setCarModel(detected)
         seatMemoryStock = CarFunction.defaultSeatMemoryStock(detected)

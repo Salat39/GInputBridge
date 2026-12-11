@@ -569,8 +569,7 @@ class CarFunctionPanelOverlayService : Service() {
                                                 RenderLauncherMyAppCell(
                                                     app = item,
                                                     cellSize = cnf.iconSize,
-                                                    enableText = cnf.iconTextEnable &&
-                                                        cnf.carFunctionLabels,
+                                                    enableText = cnf.carFunctionLabels,
                                                     iconRound = cnf.iconRound,
                                                     textSize = cnf.iconTextSize,
                                                     textPadding = cnf.iconTextPadding,

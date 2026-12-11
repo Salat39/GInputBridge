@@ -354,7 +354,7 @@ class CarFunctionController(
     }
 
     private fun openSeatMemory() {
-        if (seatMemoryStock()) {
+        if (CarFunction.SEAT_MEMORY.hasSeatMemorySettings(carModel) && seatMemoryStock()) {
             openHvacPage(HVAC_PAGE_SEAT, SEAT_PAGE_POSITION)
             return
         }

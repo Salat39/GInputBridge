@@ -3802,7 +3802,7 @@ private fun ColumnScope.FnPanelFinalStep(
     showFnSettings: Boolean,
     itemSpacing: Dp = 16.dp,
 ) {
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(22.dp))
     if (showAppStepDelay) {
         FnAppPanelSlider(
             dataStore = dataStore,
