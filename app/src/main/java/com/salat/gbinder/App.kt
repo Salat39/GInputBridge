@@ -4,8 +4,11 @@ package com.salat.gbinder
 
 import android.app.Activity
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -13,9 +16,11 @@ import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.annotation.RawRes
+import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import coil.ImageLoader
@@ -43,12 +48,14 @@ import com.google.firebase.FirebaseApp
 import com.salat.gbinder.adb.data.entity.AdbCommandResult
 import com.salat.gbinder.adb.data.entity.AdbConnectionState
 import com.salat.gbinder.adb.domain.repository.AdbRepository
+import com.salat.gbinder.components.DimActivityWatcher
 import com.salat.gbinder.car.data.CarPropertyKey
 import com.salat.gbinder.car.data.CarPropertyValue
 import com.salat.gbinder.car.domain.entity.IdType
 import com.salat.gbinder.car.domain.repository.CarRepository
 import com.salat.gbinder.coil.IconRefFetcher
 import com.salat.gbinder.coil.IconRefKeyer
+import com.salat.gbinder.components.KaraokeFocusController
 import com.salat.gbinder.components.generateFileId
 import com.salat.gbinder.components.inMainToast
 import com.salat.gbinder.components.isNotificationServiceEnabled
@@ -133,6 +140,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -192,6 +200,7 @@ class App : Application(), ImageLoaderFactory {
         private val GSPLIT_PKGS = setOf(GSPLIT_PACKAGE, GSPLIT_DEV_PACKAGE)
         private const val GSPLIT_FULLSCREEN = "com.salat.gsplit.FULLSCREEN"
         private const val GSPLIT_CUSTOM_LAUNCH = "com.salat.gsplit.CUSTOM_LAUNCH"
+        private const val GSPLIT_INIT_SPLIT = "com.salat.gsplit.INIT_SPLIT"
         private const val SPLIT_ZAPUSKATOR = false
         private const val GEELY_RECENTS = "com.geely.recents/com.geely.recents.RecentsCsdActivity"
 
@@ -210,15 +219,9 @@ class App : Application(), ImageLoaderFactory {
             "com.salat.gbinder/com.salat.gbinder.MediaNotificationListenerService"
         private const val PERMISSIONS_CHECK_DELAY_MS = 1_000
 
-        private const val DIM_PACKAGE = "com.autolink.diminteraction"
-        private const val DIM_STOP_WATCH_INTERVAL_MS = 5_000
-        private const val DIM_STOP_WATCH_CHECKS = 12
-
         private const val MINIMIZE_SYSTEM_DELAY = 360L
         private const val SILENT_START = 4 // in sec
         private const val ONLINE_SWITCH_RETRY_INTERVAL_MS = 1200L
-        private const val KARAOKE_RETRY_COUNT = 15
-        private const val KARAOKE_RETRY_DELAY_MS = 2000L
         private const val MEDIA_CODE_PLAY = 0x1000
         private const val MEDIA_CODE_PAUSE = 0x1001
 
@@ -265,6 +268,10 @@ class App : Application(), ImageLoaderFactory {
         }
     @Volatile
     private var climateTempStep = CarFunction.DEFAULT_CLIMATE_TEMP_STEP
+    @Volatile
+    private var climateSeats = false
+    @Volatile
+    private var seatMemoryStock = false
 
     private val runtimeTimer = SimpleTimer()
 
@@ -333,9 +340,6 @@ class App : Application(), ImageLoaderFactory {
     private var adbHelperPort = 5555
     @Volatile
     private var adbHelperEnabled = false
-    private val carModel: CarModel?
-        get() = ModelHelper.detectCarModel()
-
     // Drive mode
     private var rememberDriveMode = false
     private var driveModeOverlay = false
@@ -374,6 +378,8 @@ class App : Application(), ImageLoaderFactory {
     private var mediaControllersJob: Job? = null
     private var appCarouselAutoPlayJob: Job? = null
 
+    private var gsplitInitReceiver: BroadcastReceiver? = null
+
     private var whCurrentHomePage = 0
     private var whWidgetIsVisible = true
 
@@ -382,8 +388,21 @@ class App : Application(), ImageLoaderFactory {
 
     private var keyEventListenerBound = false
     private var sourceStateListenerBound = false
-    private var karaokeFocusBoot = false
-    private var karaokeRetryJob: Job? = null
+    private val mediaBindLock = Any()
+    private var mediaBindGen = 0L
+    private var mediaListenerToken: Any? = null
+    private val karaokeFocus by lazy {
+        val handler = Handler(Looper.getMainLooper())
+        KaraokeFocusController(
+            send = ::sendKaraokeFocus,
+            schedule = { delay, action ->
+                val callback = Runnable { action() }
+                handler.postDelayed(callback, delay)
+                KaraokeFocusController.CancelTask { handler.removeCallbacks(callback) }
+            },
+            log = ::debugDeepLog,
+        )
+    }
 
     @Volatile
     private var globalActiveMediaController: MediaController? = null
@@ -401,7 +420,6 @@ class App : Application(), ImageLoaderFactory {
     private var lastExternalPlayingState: Boolean = false
     private var lastOnlineSwitchAttemptAt: Long = 0L
     private var lastPlaybackMetadata: PlaybackMetadata? = null
-    private var lastRadioBtControlState: Boolean? = null
     private var lastKnownStableAudioSource: MediaCenterConstant.AudioSource? = null
 
     @Volatile
@@ -434,9 +452,6 @@ class App : Application(), ImageLoaderFactory {
     private var lastNaviMediaVisibleWasNavi: Boolean? = null
 
     @Volatile
-    private var gsplitSeenThisBoot = false
-
-    @Volatile
     private var lastGsplitPackage = GSPLIT_PACKAGE
 
     // Temporary lock management
@@ -455,6 +470,7 @@ class App : Application(), ImageLoaderFactory {
         super.onCreate()
         timberInit()
         activitiesTracker()
+        runBlocking { ensureCarModel() }
 
         carFunctions = CarFunctionController(
             context = this,
@@ -466,7 +482,7 @@ class App : Application(), ImageLoaderFactory {
             },
             climatePackage = GEELY_AC_PACKAGE,
             isClimateVisible = { currentVisibleApp == GEELY_AC_PACKAGE },
-            resolveCarModel = { carModel },
+            resolveCarModel = { ModelHelper.detectCarModel() },
             showVolumeDialog = {
                 OneOSApiManager.getInstance(this).controlBoardManager?.showVolumeDialog()
             },
@@ -477,6 +493,8 @@ class App : Application(), ImageLoaderFactory {
                 heatVentDefaultLevels[function] ?: CarFunction.DEFAULT_HEAT_VENT_LEVEL
             },
             climateTempStep = { climateTempStep },
+            climateSeats = { climateSeats },
+            seatMemoryStock = { seatMemoryStock },
             isIgnitionDriving = { ignitionDriving() },
         )
         launcherCarFunctionStates = createCarFunctionStates()
@@ -516,6 +534,7 @@ class App : Application(), ImageLoaderFactory {
 
         // Launcher device packages tracker
         monitorPackageChangesOnDevice()
+        registerGsplitInitReceiver()
 
         FirebaseApp.initializeApp(this)
         Timber.d("[APP] CREATED")
@@ -547,6 +566,7 @@ class App : Application(), ImageLoaderFactory {
             initDevicePackagesChangedCollector()
             initRequestPhoneCollector()
             initRequestCarFunctionCollector()
+            initRequestFnPanelCollector()
             initAccessibilityStateCollector()
             initMediaSessionsStateCollector()
             initLauncherManagerWatchDog()
@@ -1000,18 +1020,8 @@ class App : Application(), ImageLoaderFactory {
         launch {
             dataStore.getValueFlow(GeneralPrefs.RADIO_BT_CONTROL).collect {
                 val newValue = it ?: true
-                val previous = lastRadioBtControlState
                 radioBtControl = newValue
-                if (previous == false && newValue) {
-                    karaokeFocusBoot = false
-                    enableKaraokeFocusOnBoot()
-                } else if (previous == true && !newValue) {
-                    karaokeRetryJob?.cancel()
-                    karaokeRetryJob = null
-                    runCatching { sendKaraokeFocus(false) }.onFailure { Timber.e(it) }
-                    karaokeFocusBoot = false
-                }
-                lastRadioBtControlState = newValue
+                karaokeFocus.setEnabled(newValue)
             }
         }
         launch {
@@ -1107,6 +1117,41 @@ class App : Application(), ImageLoaderFactory {
                 climateTempStep = if (step >= 1.0f) 1.0f else 0.5f
             }
         }
+        launch {
+            dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_SEATS, false)
+                .collect { climateSeats = it }
+        }
+        launch {
+            val defaultStock =
+                CarFunction.defaultSeatMemoryStock(ModelHelper.detectCarModel())
+            dataStore.getValueFlow(GeneralPrefs.CAR_FN_SEAT_MEMORY_STOCK, defaultStock)
+                .collect { seatMemoryStock = it }
+        }
+        launch {
+            dataStore.getValueFlow(GeneralPrefs.CAR_MODEL, "").collect { raw ->
+                val model = raw.takeIf { it.isNotEmpty() }
+                    ?.let { runCatching { CarModel.valueOf(it) }.getOrNull() }
+                ModelHelper.setCarModel(model)
+            }
+        }
+    }
+
+    private suspend fun ensureCarModel() {
+        val raw = dataStore.getValueFlow(GeneralPrefs.CAR_MODEL, "").first()
+        val known = raw.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { CarModel.valueOf(it) }.getOrNull() }
+        if (known != null) {
+            ModelHelper.setCarModel(known)
+            seatMemoryStock = CarFunction.defaultSeatMemoryStock(known)
+            return
+        }
+
+        val detected = ModelHelper.detectFromSystem()
+        if (detected != null) {
+            dataStore.saveValue(GeneralPrefs.CAR_MODEL, detected.name)
+        }
+        ModelHelper.setCarModel(detected)
+        seatMemoryStock = CarFunction.defaultSeatMemoryStock(detected)
     }
 
     private fun releaseActiveMediaSessionFlow() {
@@ -1213,16 +1258,16 @@ class App : Application(), ImageLoaderFactory {
             )
         } */
 
-        // Same for MediaCenter
+        startMediaCenterBind(switchOnline = true)
+    }
+
+    private fun startMediaCenterBind(switchOnline: Boolean) = synchronized(mediaBindLock) {
         if (mediaCenterInitJob?.isActive != true) {
-            mediaCenterInitJob = launchDynamicRetry(
+            val generation = mediaBindGen
+            mediaCenterInitJob = appScope.launchDynamicRetry(
                 initBlock = {
                     try {
-                        val isAlive = OneOSApiManager.getInstance(this@App)
-                            .mediaCenterManager
-                            ?.takeIf { it.isAlive }
-                            ?.let { initMediaCenterManager(); true }
-                            ?: false
+                        val isAlive = initMediaCenterManager(generation, switchOnline)
                         debugDeepLog("[MediaCenterManager] ${if (isAlive) "is" else "not"} alive")
                         isAlive
                     } catch (e: Exception) {
@@ -1231,22 +1276,24 @@ class App : Application(), ImageLoaderFactory {
                         false
                     }
                 },
-                cancelBlock = { cancelMediaCenterManager() }
+                cancelBlock = {
+                    synchronized(mediaBindLock) {
+                        if (generation == mediaBindGen) cancelMediaCenterManager()
+                    }
+                }
             )
         }
     }
 
     private fun releaseAllManagersBinding() {
-        // Disconnected — cancel both retries and managers
+        cancelMediaCenterManager()
         try {
             keyInputInitJob?.cancel()
             phoneInitJob?.cancel()
             launcherInitJob?.cancel()
-            mediaCenterInitJob?.cancel()
             cancelKeyInputManager()
             cancelPhoneManager()
             cancelLauncherManager()
-            cancelMediaCenterManager()
         } catch (e: Exception) {
             Timber.e(e)
         }
@@ -1259,11 +1306,7 @@ class App : Application(), ImageLoaderFactory {
 
             inputSource?.let { source ->
                 try {
-                    if (radioBtControl && source.isKaraokeControl && !karaokeFocusBoot) {
-                        mMediaCenterManager?.takeIf { it.isAlive } ?: return@let
-                        sendKaraokeFocus(true)
-                        karaokeFocusBoot = true
-                    }
+                    karaokeFocus.onSourceRequested(source.isKaraokeControl, source.asString())
 
                     source.toggle(inputAppSource, autoplay)
                     debugDeepLog("[MediaCenterManager] new source by intent: $source")
@@ -1359,6 +1402,18 @@ class App : Application(), ImageLoaderFactory {
             val function = CarFunction.fromValue(raw) ?: return@collect
             carFunctions.trigger(function, explicit = true)
             debugDeepLog("[CAR_FN] $raw")
+        }
+    }
+
+    private fun CoroutineScope.initRequestFnPanelCollector() = launch {
+        GlobalState.requestFnPanelFlow.collect {
+            val value = keyBinds.values
+                .firstOrNull { it.action == KeyBindAction.CAR_FUNCTION_PANEL }
+                ?.value
+                ?: return@collect
+            showPanelOverlay {
+                putExtra(CarFunctionPanelOverlayService.EXTRA_FUNCTIONS, value)
+            }
         }
     }
 
@@ -1629,6 +1684,7 @@ class App : Application(), ImageLoaderFactory {
         customShortPressEnabled = dataStore.getValueFlow(GeneralPrefs.CUSTOM_SHORT_CLICK_ENABLED).first() ?: true
         sourceManagement = dataStore.getValueFlow(GeneralPrefs.LEGACY_SOURCE_MANAGEMENT).first() ?: false
         radioBtControl = dataStore.getValueFlow(GeneralPrefs.RADIO_BT_CONTROL).first() ?: true
+        karaokeFocus.setEnabled(radioBtControl)
         altMute = dataStore.getValueFlow(GeneralPrefs.ALT_MUTE).first() ?: true
         altMenu = dataStore.getValueFlow(GeneralPrefs.ALT_MENU).first() ?: true
     }
@@ -1785,69 +1841,79 @@ class App : Application(), ImageLoaderFactory {
         debugDeepLog("[LauncherManager] Cleared")
     }
 
-    private fun initMediaCenterManager(): Boolean {
-        // Init media center and set listener
-        try {
-            mMediaCenterManager =
-                OneOSApiManager.getInstance(this@App).mediaCenterManager
-            mSourceStateListener =
-                SourceStateListener { source, _ ->
-                    lastKnownStableAudioSource = source
-                    val sourceKey = source.asString()
-                    sendAudioSourceChanged(sourceKey)
-                    debugLog("AUDIO SOURCE CHANGED: $sourceKey")
-                }
-            mSourceStateListener?.let {
-                mMediaCenterManager?.addSourceStateListener(it)
-                sourceStateListenerBound = true
-            }
+    private fun initMediaCenterManager(
+        generation: Long,
+        switchOnline: Boolean,
+    ): Boolean = synchronized(mediaBindLock) {
+        if (generation != mediaBindGen) return@synchronized false
+        val manager = OneOSApiManager.getInstance(this@App).mediaCenterManager
+            ?.takeIf { it.isAlive } ?: return@synchronized false
+        if (mMediaCenterManager === manager && sourceStateListenerBound) return@synchronized true
+        if (mSourceStateListener != null) clearMediaCenterBind()
 
-            if (isOnlineBootSwitch()) {
-                val sourceBeforeSwitch = mMediaCenterManager?.currentAudioSource
-                resetIfOtherAudioSource()
-                if (radioBtControl && sourceBeforeSwitch.isKaraokeControl) {
-                    enableKaraokeFocusOnBoot()
+        try {
+            if (!switchOnline) {
+                runCatching { manager.runHeartbeatPacket() }.onFailure { Timber.e(it) }
+            }
+            mMediaCenterManager = manager
+            val listenerToken = Any()
+            mediaListenerToken = listenerToken
+            val listener = SourceStateListener { source, _ ->
+                synchronized(mediaBindLock) {
+                    if (generation == mediaBindGen &&
+                        mediaListenerToken === listenerToken &&
+                        mMediaCenterManager === manager && sourceStateListenerBound
+                    ) {
+                        lastKnownStableAudioSource = source
+                        val sourceKey = source.asString()
+                        karaokeFocus.onSourceChanged(source.isKaraokeControl, sourceKey)
+                        sendAudioSourceChanged(sourceKey)
+                        debugLog("AUDIO SOURCE CHANGED: $sourceKey")
+                    }
                 }
             }
-            debugDeepLog("[MediaCenterManager] ready")
+            mSourceStateListener = listener
+            manager.addSourceStateListener(listener)
+            sourceStateListenerBound = true
+
+            val source = manager.currentAudioSource
+            lastKnownStableAudioSource = source
+            val sourceKey = source?.asString() ?: "UNKNOWN"
+            karaokeFocus.onServiceReady(source.isKaraokeControl, sourceKey)
+            sendAudioSourceChanged(sourceKey)
+            if (switchOnline && isOnlineBootSwitch()) resetIfOtherAudioSource()
+            debugDeepLog("[MediaCenterManager] ready generation=$generation")
+            true
         } catch (e: Exception) {
             Timber.e(e)
-            debugDeepLog("[MediaCenterManager] error")
+            clearMediaCenterBind()
+            debugDeepLog("[MediaCenterManager] error generation=$generation")
+            false
         }
-
-        // Send current source after init
-        try {
-            mMediaCenterManager?.currentAudioSource?.let { source ->
-                lastKnownStableAudioSource = source
-                val sourceKey = source.asString()
-                sendAudioSourceChanged(sourceKey)
-                // debugLog("AUDIO SOURCE CHANGED: $sourceKey")
-            }
-        } catch (e: Exception) {
-            Timber.e(e)
-        }
-        return mMediaCenterManager != null
     }
 
-    private fun cancelMediaCenterManager() {
-        // Destroy media center session
+    private fun cancelMediaCenterManager() = synchronized(mediaBindLock) {
+        mediaBindGen++
+        mediaCenterInitJob?.cancel()
+        mediaCenterInitJob = null
+        clearMediaCenterBind()
+    }
+
+    private fun clearMediaCenterBind() {
+        val manager = mMediaCenterManager
+        val listener = mSourceStateListener
+        mMediaCenterManager = null
+        mSourceStateListener = null
+        mediaListenerToken = null
+        sourceStateListenerBound = false
+        lastKnownStableAudioSource = null
+        karaokeFocus.onServiceLost()
         try {
-            mSourceStateListener?.let {
-                if (sourceStateListenerBound) {
-                    mMediaCenterManager?.removeSourceStateListener(it)
-                    sourceStateListenerBound = false
-                }
-            }
-            mMediaCenterManager = null
-            mSourceStateListener = null
-            lastKnownStableAudioSource = null
-            karaokeFocusBoot = false
-            karaokeRetryJob?.cancel()
-            karaokeRetryJob = null
-            debugDeepLog("[MediaCenterManager] Destroyed")
+            if (listener != null) manager?.removeSourceStateListener(listener)
         } catch (e: Exception) {
             Timber.e(e)
         }
+        debugDeepLog("[MediaCenterManager] Destroyed")
     }
 
     // -----------------------------------
@@ -2224,33 +2290,32 @@ class App : Application(), ImageLoaderFactory {
             }
         }
 
-        var stopDimByLaunch: Job? = null
+        var clearDimActivityJob: Job? = null
 
         dataStore.getValueFlow(GeneralPrefs.ENABLE_ADB_HELPER, false).collect { enabled ->
             adbIsEnabled = enabled
 
-            stopDimByLaunch?.cancel()
-            stopDimByLaunch = if (enabled) launch {
+            clearDimActivityJob?.cancelAndJoin()
+            clearDimActivityJob = if (enabled) launch {
                 combine(
                     dataStore.getValueFlow(GeneralPrefs.ADB_DIM_AUTO_STOP, false),
                     adb.connectionState.map { it is AdbConnectionState.Connected }
-                ) { needStop, connected -> needStop && connected }
+                ) { needClear, connected -> needClear && connected }
                     .distinctUntilChanged()
-                    .collectLatest { shouldStop ->
-                        if (shouldStop) stopDimWhenLaunched()
+                    .collectLatest { shouldClear ->
+                        if (shouldClear) clearDimActivity()
                     }
             } else null
         }
     }
 
-    private suspend fun stopDimWhenLaunched() {
-        repeat(DIM_STOP_WATCH_CHECKS) {
-            if (adb.isAppLaunched(DIM_PACKAGE)) {
-                debugLog("[ADB] force stop DIM: ${adb.forceStop(DIM_PACKAGE)}")
-                return
-            }
-            delay(DIM_STOP_WATCH_INTERVAL_MS.milliseconds)
-        }
+    private suspend fun clearDimActivity() {
+        DimActivityWatcher(
+            apkPath = applicationInfo.sourceDir,
+            execute = adb::executeBackground,
+            nowMs = SystemClock::elapsedRealtime,
+            pause = { delay(it) },
+        ).watch()
     }
 
     // -----------------------------------
@@ -2360,13 +2425,13 @@ class App : Application(), ImageLoaderFactory {
         car = carManager,
         reader = CarFunctionStateReader(
             carManager,
-            { carModel },
+            { ModelHelper.detectCarModel() },
             isMeHotActive = { carFunctions.meHotActive },
             isMeColdActive = { carFunctions.meColdActive },
         ),
         trigger = carFunctions::triggerFromTouch,
         turnOff = carFunctions::turnOffFromTouch,
-        simulate = BuildConfig.DEBUG && carModel == null
+        simulate = BuildConfig.DEBUG && ModelHelper.detectCarModel() == null
     )
 
     val panelCarFunctionStates by lazy { createCarFunctionStates() }
@@ -2376,7 +2441,7 @@ class App : Application(), ImageLoaderFactory {
         panelCarFunctionStates.track(
             binds.values
                 .filter { it.action == KeyBindAction.CAR_FUNCTION_PANEL }
-                .flatMap { CarFunction.parsePanel(it.value, carModel) }
+                .flatMap { CarFunction.parsePanel(it.value, ModelHelper.detectCarModel()) }
                 .toSet()
         )
     }
@@ -2652,7 +2717,7 @@ class App : Application(), ImageLoaderFactory {
 
     private fun KeyBindConfig.naviMediaSwitch() = appScope.launch(Dispatchers.IO) {
         runCatching {
-            if (gsplitSeenThisBoot) {
+            if (GlobalState.gsplitActive.value) {
                 val gsplit = lastGsplitPackage.takeIf { it in GSPLIT_PKGS } ?: GSPLIT_PACKAGE
                 launchGsplitWithNaviMedia(gsplit)
                 return@runCatching
@@ -2754,6 +2819,23 @@ class App : Application(), ImageLoaderFactory {
         }
     }
 
+    private fun registerGsplitInitReceiver() {
+        if (gsplitInitReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != GSPLIT_INIT_SPLIT) return
+                GlobalState.gsplitActive.value = true
+            }
+        }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(GSPLIT_INIT_SPLIT),
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        gsplitInitReceiver = receiver
+    }
+
     private suspend fun zapuskatorToSplit() {
         val (navi, media) = splitNaviMediaPackages()
         val intent = Intent(ZAPUSKATOR_TO_SPLIT).apply {
@@ -2762,7 +2844,7 @@ class App : Application(), ImageLoaderFactory {
             putExtra(ZAPUSKATOR_MEDIA, media)
         }
         withContext(Dispatchers.Main) { sendBroadcast(intent) }
-        gsplitSeenThisBoot = true
+        GlobalState.gsplitActive.value = true
     }
 
     private suspend fun sendGsplitCustomLaunch() {
@@ -2776,7 +2858,7 @@ class App : Application(), ImageLoaderFactory {
             putExtra("dark_background", 1)
         }
         withContext(Dispatchers.Main) { sendBroadcast(intent) }
-        gsplitSeenThisBoot = true
+        GlobalState.gsplitActive.value = true
     }
 
     private fun splitNaviMediaPackages(): Pair<String, String> {
@@ -2796,11 +2878,11 @@ class App : Application(), ImageLoaderFactory {
     }
 
     private suspend fun toggleFullscreenToSplit() = splitToggleMutex.withLock {
-        if (gsplitSeenThisBoot) {
+        if (GlobalState.gsplitActive.value) {
             val gsplit = lastGsplitPackage.takeIf { it in GSPLIT_PKGS } ?: GSPLIT_PACKAGE
             val intent = Intent(GSPLIT_FULLSCREEN).setPackage(gsplit)
             withContext(Dispatchers.Main) { sendBroadcast(intent) }
-            gsplitSeenThisBoot = false
+            GlobalState.gsplitActive.value = false
             return@withLock
         }
         restoreSplitZapuskator()
@@ -3536,30 +3618,6 @@ class App : Application(), ImageLoaderFactory {
         }
     }
 
-    private fun enableKaraokeFocusOnBoot() {
-        if (!radioBtControl) return
-
-        karaokeRetryJob?.cancel()
-        karaokeRetryJob = appScope.launch {
-            repeat(KARAOKE_RETRY_COUNT) { attempt ->
-                if (!radioBtControl) return@launch
-                if (attempt > 0) delay(KARAOKE_RETRY_DELAY_MS)
-                runCatching {
-                    sendKaraokeFocus(true)
-                    debugDeepLog(
-                        "[MediaCenterManager] karaoke focus send attempt ${attempt + 1}/$KARAOKE_RETRY_COUNT, " +
-                            "source=${mMediaCenterManager?.currentAudioSource}"
-                    )
-                }.onFailure {
-                    Timber.e(it)
-                    debugDeepLog("[MediaCenterManager] karaoke focus failed")
-                }
-            }
-            karaokeFocusBoot = true
-            debugDeepLog("[MediaCenterManager] karaoke focus boot sequence done")
-        }
-    }
-
     private fun sendKaraokeFocus(enabled: Boolean) {
         sendBroadcast(
             Intent(KARAOKE_FOCUS_ACTION).apply {
@@ -4098,17 +4156,9 @@ class App : Application(), ImageLoaderFactory {
 
         override fun onServiceBinderUpdated(code: Int) {
             if (code == 3) {
-                appScope.launch {
-                    try {
-                        val mgr = OneOSApiManager
-                            .getInstance(this@App)
-                            .mediaCenterManager
-                        if (mgr?.isAlive() == true) {
-                            mgr.runHeartbeatPacket()
-                        }
-                    } catch (e: Exception) {
-                        Timber.e(e)
-                    }
+                synchronized(mediaBindLock) {
+                    cancelMediaCenterManager()
+                    startMediaCenterBind(switchOnline = false)
                 }
             }
         }

@@ -18,8 +18,10 @@ object GlobalState {
     val requestPhoneRejectFlow = MutableSharedFlow<Boolean>()
     val requestPhoneDisconnectFlow = MutableSharedFlow<Boolean>()
     val requestCarFunctionFlow = MutableSharedFlow<String>()
+    val requestFnPanelFlow = MutableSharedFlow<Unit>()
     val tempDisableMediaControlFlow = MutableSharedFlow<Int>()
-    val screenMode = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val screenMode = MutableSharedFlow<Unit>()
+    val gsplitActive = MutableStateFlow(false)
 
     val keyBindingMode = MutableStateFlow(false)
     val keyBindingFlow = MutableSharedFlow<KeyBindPattern>()

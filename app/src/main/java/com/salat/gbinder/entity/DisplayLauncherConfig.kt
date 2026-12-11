@@ -35,5 +35,7 @@ data class DisplayLauncherConfig(
     val carFunctionPalette: CarFunctionPalette,
     val carFunctionAccent: Boolean,
     val carFunctionMaxFirst: Boolean,
-    val carFunctionLongPressOff: Boolean
+    val carFunctionLongPressOff: Boolean,
+    val carFunctionYellowLevels: Boolean,
+    val carFunctionLabels: Boolean
 )

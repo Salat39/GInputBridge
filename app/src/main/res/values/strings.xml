@@ -155,9 +155,14 @@
     <string name="kbd_car_function_panel_title">Function panel</string>
     <string name="kbd_car_function_panel_desc">Show a panel with the configured functions for quick control</string>
     <string name="kbd_desc_car_function_panel">Drag up the functions to show on the panel</string>
+    <string name="kbd_reset_car_function_panel">Reset</string>
     <string name="car_function_panel_functions">Panel functions</string>
     <string name="kbd_title_panel_settings">Panel settings</string>
     <string name="kbd_desc_panel_settings">Behavior and position of this panel on the screen</string>
+    <string name="kbd_title_fn_panel_appearance">Function panel appearance</string>
+    <string name="kbd_desc_fn_panel_appearance">Hide timing, colors and labels for the car function panel</string>
+    <string name="kbd_title_app_panel_timing">App panel timing</string>
+    <string name="kbd_desc_app_panel_timing">Launch and auto-hide timing for the app panel</string>
     <string name="kbd_panel_adjust_position">Adjust position</string>
     <string name="kbd_panel_adjust_position_desc">Drag the panel to the height you want on the screen</string>
     <string name="kbd_panel_position_offset">Vertical shift: %1$d px</string>
@@ -172,6 +177,8 @@
     <string name="car_fn_wheel_heat">Steering wheel heat</string>
     <string name="car_fn_driver_heat">Driver seat heat</string>
     <string name="car_fn_passenger_heat">Passenger seat heat</string>
+    <string name="car_fn_rear_left_heat">Rear left seat heat</string>
+    <string name="car_fn_rear_right_heat">Rear right seat heat</string>
     <string name="car_fn_driver_vent">Driver seat ventilation</string>
     <string name="car_fn_passenger_vent">Passenger seat ventilation</string>
     <string name="car_fn_recirculation">Recirculation</string>
@@ -192,6 +199,8 @@
     <string name="car_fn_wheel_heat_desc">Cycles the heating level</string>
     <string name="car_fn_driver_heat_desc">Cycles the heating level</string>
     <string name="car_fn_passenger_heat_desc">Cycles the heating level</string>
+    <string name="car_fn_rear_left_heat_desc">Cycles the heating level</string>
+    <string name="car_fn_rear_right_heat_desc">Cycles the heating level</string>
     <string name="car_fn_driver_vent_desc">Cycles the ventilation level</string>
     <string name="car_fn_passenger_vent_desc">Cycles the ventilation level</string>
     <string name="car_fn_recirculation_desc">Toggles on and off</string>
@@ -206,7 +215,13 @@
     <string name="car_fn_mirrors_desc">Fold / unfold</string>
     <string name="car_fn_wipers_desc">Moves the wipers to the service position and back</string>
     <string name="car_fn_default_level_title">Default level</string>
-    <string name="car_fn_default_temp_step_title">Default step</string>
+    <string name="car_fn_default_temp_step_title">Temperature step</string>
+    <string name="car_fn_climate_menu_mode_title">Climate menu</string>
+    <string name="car_fn_climate_menu_mode_ac">A/C</string>
+    <string name="car_fn_climate_menu_mode_seats">Seats</string>
+    <string name="car_fn_seat_memory_mode_title">Seat memory mode</string>
+    <string name="car_fn_seat_memory_mode_stock">Stock</string>
+    <string name="car_fn_seat_memory_mode_hidden">Hidden</string>
     <string name="drive_mode_show_toast">Show easter eggs</string>
     <string name="car_fn_toast_temperature">Temperature</string>
     <string name="car_fn_toast_status_off_m">Off</string>
@@ -222,6 +237,8 @@
     <string name="car_fn_toast_passenger_heat_off">Turning off passenger seat heat</string>
     <string name="car_fn_toast_passenger_heat">Passenger seat heat</string>
     <string name="car_fn_toast_passenger_heat_level">Passenger seat heat %1$d</string>
+    <string name="car_fn_toast_rear_left_heat">Rear left seat heat</string>
+    <string name="car_fn_toast_rear_right_heat">Rear right seat heat</string>
     <string name="car_fn_toast_driver_vent_off">Turning off driver seat ventilation</string>
     <string name="car_fn_toast_driver_vent">Driver seat ventilation</string>
     <string name="car_fn_toast_driver_vent_level">Driver seat ventilation %1$d</string>
@@ -944,5 +961,7 @@ In response, the action com.salat.gbinder.ADB_COMMAND_RESULT is received<br>
     <string name="car_function_palette_teal">Teal</string>
     <string name="car_function_palette_emerald">Emerald</string>
     <string name="car_function_palette_violet">Violet</string>
+    <string name="car_function_yellow_levels">Yellow color level bars bottom</string>
+    <string name="car_function_labels">Show labels in function panel</string>
     <string name="grant_permission_hint">Find GInputBridge in the list and enable the permission</string>
 </resources>

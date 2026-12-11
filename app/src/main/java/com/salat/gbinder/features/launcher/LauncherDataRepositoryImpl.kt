@@ -3,7 +3,6 @@ package com.salat.gbinder.features.launcher
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import com.salat.gbinder.BuildConfig
 import com.salat.gbinder.DEFAULT_UI_SCALE
 import com.salat.gbinder.GlobalState
 import com.salat.gbinder.datastore.GeneralPrefs
@@ -92,10 +91,12 @@ class LauncherDataRepositoryImpl(
                         LauncherPrefs.LAUNCHER_CAR_FUNCTION_PALETTE,
                         LauncherPrefs.LAUNCHER_CAR_FUNCTION_ACCENT,
                         LauncherPrefs.LAUNCHER_CAR_FUNCTION_MAX_FIRST,
-                        LauncherPrefs.LAUNCHER_CAR_FUNCTION_LONG_PRESS_OFF
+                        LauncherPrefs.LAUNCHER_CAR_FUNCTION_LONG_PRESS_OFF,
+                        LauncherPrefs.CAR_FUNCTION_YELLOW_LEVELS,
+                        LauncherPrefs.CAR_FUNCTION_LABELS
                     ),
                     listOf(
-                        if (BuildConfig.DEBUG) .85f else DEFAULT_UI_SCALE,
+                        DEFAULT_UI_SCALE,
                         DEFAULT_LAUNCHER_ICON_DENSITY,
                         DEFAULT_LAUNCHER_ICON_OUT_SPACE,
                         DEFAULT_LAUNCHER_ICON_INNER_SPACE,
@@ -126,7 +127,9 @@ class LauncherDataRepositoryImpl(
                         CarFunctionPalette.BLUE.ordinal,
                         true, // accent fill for active car functions
                         true, // first tap turns heat or vent on at max level
-                        true // long press turns an active car function off
+                        true, // long press turns an active car function off
+                        false,
+                        true
                     )
                 )
                     .flowOn(Dispatchers.IO)
@@ -166,6 +169,8 @@ class LauncherDataRepositoryImpl(
                                 carFunctionAccent = prefs[29] as Boolean,
                                 carFunctionMaxFirst = prefs[30] as Boolean,
                                 carFunctionLongPressOff = prefs[31] as Boolean,
+                                carFunctionYellowLevels = prefs[32] as Boolean,
+                                carFunctionLabels = prefs[33] as Boolean,
                             )
                         }
                     }

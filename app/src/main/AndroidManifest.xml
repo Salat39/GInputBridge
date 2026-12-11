@@ -225,8 +225,11 @@
                 <action android:name="com.salat.gbinder.GET_STRING_INFO" />
                 <action android:name="com.salat.gbinder.TOGGLE_LAUNCHER" />
                 <action android:name="com.salat.gbinder.CAR_FUNCTION" />
+                <action android:name="com.salat.gbinder.FN_PANEL" />
+                <action android:name="com.salat.gbinder.SEAT_MEMORY" />
                 <action android:name="com.salat.gbinder.ADB_COMMAND" />
                 <action android:name="com.salat.gbinder.SCREEN_MODE" />
+                <action android:name="com.salat.gsplit.INIT_SPLIT" />
             </intent-filter>
         </receiver>
 

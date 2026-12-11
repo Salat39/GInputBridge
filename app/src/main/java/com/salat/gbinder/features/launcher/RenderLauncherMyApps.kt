@@ -174,7 +174,8 @@ fun ColumnScope.RenderLauncherMyApps(
                                         (BuildConfig.DEBUG || function.isAvailableFor(carModel)),
                                     palette = config.carFunctionPalette,
                                     accent = config.carFunctionAccent,
-                                    pressed = pressed
+                                    pressed = pressed,
+                                    yellowLevels = config.carFunctionYellowLevels
                                 )
                             }
                         )

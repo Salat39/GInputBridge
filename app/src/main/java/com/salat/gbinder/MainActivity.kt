@@ -1856,64 +1856,6 @@ class MainActivity : ComponentActivity() {
                     }
                 )
 
-                Spacer(Modifier.height(16.dp))
-
-                val appPanelStepSlider = stringResource(R.string.app_panel_step_delay)
-                Text(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 42.dp),
-                    textAlign = TextAlign.Left,
-                    text = "$appPanelStepSlider: " +
-                            mainScreenState.appPanelStepDelay.toDecimalSecondString(1),
-                    color = AppTheme.colors.contentPrimary
-                )
-                ValueSlider(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 36.dp),
-                    value = mainScreenState.appPanelStepDelay,
-                    valueRange = 500..5000,
-                    onValueChange = { newValue ->
-                        updateMainScreenState(mainScreenState.copy(appPanelStepDelay = newValue))
-                        scope.launch(Dispatchers.IO) {
-                            dataStore.saveValue(GeneralPrefs.APP_PANEL_STEP_DELAY, newValue)
-                        }
-                    },
-                    enabled = true,
-                    defaultMark = MainScreenState.Default.appPanelStepDelay,
-                    step = 100
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                val fnPanelHideSlider = stringResource(R.string.fn_panel_hide_delay)
-                Text(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 42.dp),
-                    textAlign = TextAlign.Left,
-                    text = "$fnPanelHideSlider: " +
-                            mainScreenState.fnPanelHideDelay.toDecimalSecondString(1),
-                    color = AppTheme.colors.contentPrimary
-                )
-                ValueSlider(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 36.dp),
-                    value = mainScreenState.fnPanelHideDelay,
-                    valueRange = 1000..10000,
-                    onValueChange = { newValue ->
-                        updateMainScreenState(mainScreenState.copy(fnPanelHideDelay = newValue))
-                        scope.launch(Dispatchers.IO) {
-                            dataStore.saveValue(GeneralPrefs.FN_PANEL_HIDE_DELAY, newValue)
-                        }
-                    },
-                    enabled = true,
-                    defaultMark = MainScreenState.Default.fnPanelHideDelay,
-                    step = 100
-                )
-
                 // debug options
                 RenderDebugSettingsBlock(
                     isDebugMode = mainScreenState.isDebugMode,

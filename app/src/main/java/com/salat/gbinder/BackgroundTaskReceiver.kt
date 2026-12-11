@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.salat.gbinder.coroutines.IoCoroutineScope
+import com.salat.gbinder.entity.CarFunction
 import com.salat.gbinder.entity.ToggleMediaControl
 import com.salat.gbinder.statekeeper.domain.entity.ActionPropertyTask
 import com.salat.gbinder.statekeeper.domain.repository.StateKeeperRepository
@@ -273,6 +274,14 @@ class BackgroundTaskReceiver() : BroadcastReceiver() {
                 }
             }
 
+            "$BASE_PATH.FN_PANEL" -> scope.launch {
+                GlobalState.requestFnPanelFlow.emit(Unit)
+            }
+
+            "$BASE_PATH.SEAT_MEMORY" -> scope.launch {
+                GlobalState.requestCarFunctionFlow.emit(CarFunction.SEAT_MEMORY.name)
+            }
+
             "$BASE_PATH.ADB_COMMAND" -> {
                 val command = intent.getStringExtra("command").orEmpty()
                 if (command.isNotEmpty()) {
@@ -282,6 +291,10 @@ class BackgroundTaskReceiver() : BroadcastReceiver() {
 
             "$BASE_PATH.SCREEN_MODE" -> scope.launch {
                 GlobalState.screenMode.emit(Unit)
+            }
+
+            "com.salat.gsplit.INIT_SPLIT" -> {
+                GlobalState.gsplitActive.value = true
             }
 
             else -> Unit

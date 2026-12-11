@@ -13,6 +13,9 @@ import com.tananaev.adblib.AdbBase64
 import com.tananaev.adblib.AdbConnection
 import com.tananaev.adblib.AdbCrypto
 import com.tananaev.adblib.AdbStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -377,6 +380,86 @@ class AdbRepositoryImpl(private val dataStore: DataStoreRepository) : AdbReposit
         } finally {
             watchdog.cancel()
             if (terminalSession === session) terminalSession = null
+        }
+    }
+
+    override suspend fun executeBackground(
+        command: String,
+        timeoutMs: Long
+    ): AdbCommandResult = withContext(Dispatchers.IO) {
+        require(timeoutMs > 0)
+        try {
+            withTimeout(timeoutMs) {
+                if (!dataStore.getValueFlow(GeneralPrefs.ENABLE_ADB_HELPER, false).first()) {
+                    return@withTimeout transportError("ADB helper disabled")
+                }
+                val port = dataStore.getValueFlow(GeneralPrefs.ADB_HELPER_PORT, 5555).first()
+                lock.withLock {
+                    if (_connectionState.value !is AdbConnectionState.Connected ||
+                        !isConnectedForPortUnsafe(port)
+                    ) return@withLock transportError("ADB is not connected")
+
+                    val myEpoch = connectionEpoch
+                    val myConnection = connection
+                    val mySocket = socket
+                    val myTelnet = telnetTransport
+                    try {
+                        TimedShellCommand.run(timeoutMs, abort = {
+                            runCatching { mySocket?.close() }
+                            myTelnet?.close()
+                        }) {
+                            val marker = buildDoneMarker()
+                            val (output, exitCode) = if (isTelnetMode(port)) {
+                                checkNotNull(myTelnet).exec(command, marker)
+                            } else {
+                                val stream = checkNotNull(myConnection).open(
+                                    "shell:${appendMarker(command, marker)}"
+                                )
+                                try {
+                                    readUntilMarker(stream, marker)
+                                } finally {
+                                    runCatching { stream.close() }
+                                }
+                            }
+                            synchronized(connGuard) {
+                                check(connectionEpoch == myEpoch && !isManuallyDisconnected) {
+                                    "ADB disconnected during background command"
+                                }
+                            }
+                            AdbCommandResult(exitCode, output)
+                        }
+                    } catch (e: Exception) {
+                        Timber.w(e, "[ADB] background command interrupted/failed")
+                        val retry = synchronized(connGuard) {
+                            if (connectionEpoch == myEpoch && !isManuallyDisconnected &&
+                                connection === myConnection && telnetTransport === myTelnet
+                            ) {
+                                connectionEpoch++
+                                connection = null
+                                socket = null
+                                telnetTransport = null
+                                _connectionState.value = AdbConnectionState.Error(
+                                    e.message ?: "Background command interrupted"
+                                )
+                                true
+                            } else false
+                        }
+                        runCatching { mySocket?.close() }
+                        runCatching { myConnection?.close() }
+                        myTelnet?.close()
+                        if (retry) ioScope.launch {
+                            scheduleReconnect(host, port, "background command failed")
+                        }
+                        throw e
+                    }
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            AdbCommandResult(AdbCommandResult.EXIT_TIMEOUT, "Background command timed out")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            transportError(e.message ?: "Background command failed")
         }
     }
 

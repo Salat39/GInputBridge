@@ -82,6 +82,7 @@ private const val GLYPH_SWAP_SCALE = .6f
 private const val FAN_SPIN_MS = 150
 private const val FAN_STOP_MS = 650
 private const val SNOWFLAKE_SCALE = 1.1f
+private val YellowLevelBar = Color(0xFFFFAE00)
 
 @Composable
 fun RenderLauncherCarFunctionIcon(
@@ -93,7 +94,8 @@ fun RenderLauncherCarFunctionIcon(
     available: Boolean,
     palette: CarFunctionPalette,
     accent: Boolean,
-    pressed: Boolean
+    pressed: Boolean,
+    yellowLevels: Boolean = true
 ) {
     val indicator = state is CarFunctionState.Level || state is CarFunctionState.Toggle
     val indicatorLayout = function?.isLauncherAction() == false
@@ -130,7 +132,11 @@ fun RenderLauncherCarFunctionIcon(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "carFunctionPressScale"
     )
-    val litColor = if (customIcon != null) paletteColors.customIconLit else contentColor
+    val litColor = when {
+        yellowLevels && indicator -> YellowLevelBar
+        customIcon != null -> paletteColors.customIconLit
+        else -> contentColor
+    }
     val unlitColor = when {
         customIcon != null -> Color.White.copy(.3f)
         active -> indicatorActive

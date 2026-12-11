@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.salat.gbinder.BuildConfig
 import com.salat.gbinder.DEFAULT_UI_SCALE
 import com.salat.gbinder.R
 import com.salat.gbinder.components.extractPackageName
@@ -117,9 +116,7 @@ class LauncherEntryActivity : ComponentActivity() {
         stateKeeper.setLauncherActivityEnabled(true)
 
         // Render dialog ui
-        val uiScale = if (BuildConfig.DEBUG) {
-            1f
-        } else stateKeeper.uiScales.value?.second ?: DEFAULT_UI_SCALE
+        val uiScale = stateKeeper.uiScales.value?.second ?: DEFAULT_UI_SCALE
         setContent {
             AppTheme(darkTheme = true) {
                 RenderOverlayDialogs(uiScale)

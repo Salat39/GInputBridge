@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -80,6 +82,8 @@ import com.salat.gbinder.DebugKeyBindHarness
 import com.salat.gbinder.APP_ICON_QUALITY
 import com.salat.gbinder.APP_ICON_ROUND
 import com.salat.gbinder.BuildConfig
+import com.salat.gbinder.APP_PANEL_STEP_DELAY_DEFAULT_MS
+import com.salat.gbinder.FN_PANEL_HIDE_DELAY_DEFAULT_MS
 import com.salat.gbinder.GlobalState
 import com.salat.gbinder.R
 import com.salat.gbinder.car.data.CarPropertyValue
@@ -90,6 +94,7 @@ import com.salat.gbinder.components.queryCreateShortcutProviders
 import com.salat.gbinder.components.inMainToast
 import com.salat.gbinder.components.onlyDigitsAndLeadingPlus
 import com.salat.gbinder.components.requireDisplayOverlay
+import androidx.datastore.preferences.core.Preferences
 import com.salat.gbinder.datastore.DataStoreRepository
 import com.salat.gbinder.datastore.GeneralPrefs
 import com.salat.gbinder.datastore.KeyBindStorageRepository
@@ -113,6 +118,7 @@ import com.salat.gbinder.entity.KeyBindPattern
 import com.salat.gbinder.entity.parseAppCarouselValueSegment
 import com.salat.gbinder.entity.PanelBindSettings
 import com.salat.gbinder.features.carFunctions.CarFunctionPanelOverlayService
+import com.salat.gbinder.features.carFunctions.FnPanelSettings
 import com.salat.gbinder.features.launcher.NAVI_PKGS
 import com.salat.gbinder.startOverlay
 import com.salat.gbinder.stopOverlay
@@ -123,6 +129,7 @@ import com.salat.gbinder.ui.reordable.rememberReorderableLazyListState
 import com.salat.gbinder.ui.theme.AppTheme
 import com.salat.gbinder.util.SystemAppsLightRepository
 import com.salat.gbinder.util.rememberIsLandscape
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.CoroutineStart
@@ -138,6 +145,8 @@ private enum class KeyBindingDialogStep {
     SET_CAR_FUNCTION,
     SET_CAR_FUNCTION_PANEL,
     SET_PANEL_SETTINGS,
+    SET_FN_PANEL_APPEARANCE,
+    SET_APP_PANEL_TIMING,
     SET_APP,
     SET_LINK,
     SET_CALL_PHONE_NUMBER,
@@ -215,10 +224,7 @@ fun KeyBindingDialog(
     carModel: CarModel? = null,
     editBind: EditKeyBindParams? = null,
     onDismiss: () -> Unit = {}
-) = BaseDialog(uiScaleState = uiScaleState, onDismiss = onDismiss) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
+) {
     var step: KeyBindingDialogStep by remember {
         mutableStateOf(
             when {
@@ -229,6 +235,17 @@ fun KeyBindingDialog(
             }
         )
     }
+
+    BaseDialog(
+        uiScaleState = uiScaleState,
+        maxWidth = if (step == KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE ||
+            step == KeyBindingDialogStep.SET_APP_PANEL_TIMING
+        ) 840 else 640,
+        onDismiss = onDismiss,
+    ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var bind: PickedKeyBind? by remember {
         mutableStateOf(editBind?.pattern?.toPickedKeyBind(context))
     }
@@ -267,7 +284,27 @@ fun KeyBindingDialog(
     }
     val carFunctions = remember(carModel) { CarFunction.availableFor(carModel) }
     var defaultLevelFunction by remember { mutableStateOf<CarFunction?>(null) }
-    var showClimateTempStepDialog by remember { mutableStateOf(false) }
+    var showClimateSettingsDialog by remember { mutableStateOf(false) }
+    var showSeatMemoryModeDialog by remember { mutableStateOf(false) }
+
+    fun setCarFunction(
+        function: CarFunction,
+        before: (suspend () -> Unit)? = null,
+        onSet: () -> Unit,
+    ) {
+        scope.launch(Dispatchers.IO) {
+            before?.invoke()
+            val name = bind?.bind?.let { keyBindStorage.getBindName(it) }.orEmpty()
+            keyBindStorage.saveBinds(
+                name,
+                KeyBindConfig(action = KeyBindAction.CAR_FUNCTION, value = function.name),
+            )
+            withContext(Dispatchers.Main) {
+                onSet()
+                onDismiss()
+            }
+        }
+    }
     val dmActions = remember {
         listOf(
             DriveModeAction.SWITCHING,
@@ -281,6 +318,7 @@ fun KeyBindingDialog(
     var carouselDriveModes by remember { mutableStateOf<List<DraggableDMItem>>(emptyList()) }
     var carouselLightModes by remember { mutableStateOf<List<DraggableLampItem>>(emptyList()) }
     var panelFunctions by remember { mutableStateOf<List<DraggableCarFunctionItem>>(emptyList()) }
+    val panelListState = rememberLazyListState()
     val panelCandidates = remember(carModel) { CarFunction.availableForLauncher(carModel) }
     var carouselAudioSources by remember { mutableStateOf<List<DraggableAudioSourceItem>>(emptyList()) }
     var numberValue: TextFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -647,6 +685,12 @@ fun KeyBindingDialog(
                     if (appPanelMode) KeyBindingDialogStep.SET_APP_CAROUSEL_ORDER
                     else KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL
 
+                KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE -> step =
+                    KeyBindingDialogStep.SET_PANEL_SETTINGS
+
+                KeyBindingDialogStep.SET_APP_PANEL_TIMING -> step =
+                    KeyBindingDialogStep.SET_PANEL_SETTINGS
+
                 KeyBindingDialogStep.SET_APP -> step = KeyBindingDialogStep.SET_ACTION
                 KeyBindingDialogStep.SET_NAVI_MEDIA_PICK -> step =
                     KeyBindingDialogStep.SET_ACTION
@@ -722,6 +766,8 @@ fun KeyBindingDialog(
                 KeyBindingDialogStep.SET_CAR_FUNCTION -> stringResource(R.string.kbd_title_car_function)
                 KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL -> stringResource(R.string.kbd_car_function_panel_title)
                 KeyBindingDialogStep.SET_PANEL_SETTINGS -> stringResource(R.string.kbd_title_panel_settings)
+                KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE -> stringResource(R.string.kbd_title_fn_panel_appearance)
+                KeyBindingDialogStep.SET_APP_PANEL_TIMING -> stringResource(R.string.kbd_title_app_panel_timing)
                 KeyBindingDialogStep.SET_APP -> stringResource(R.string.kbd_title_app)
                 KeyBindingDialogStep.SET_LINK -> stringResource(R.string.selected_shortcut)
                 KeyBindingDialogStep.SET_SHORTCUT_PROVIDER -> stringResource(R.string.shortcut)
@@ -765,6 +811,8 @@ fun KeyBindingDialog(
                     KeyBindingDialogStep.SET_CAR_FUNCTION -> stringResource(R.string.kbd_desc_select_car_function)
                     KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL -> stringResource(R.string.kbd_desc_car_function_panel)
                     KeyBindingDialogStep.SET_PANEL_SETTINGS -> stringResource(R.string.kbd_desc_panel_settings)
+                    KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE -> stringResource(R.string.kbd_desc_fn_panel_appearance)
+                    KeyBindingDialogStep.SET_APP_PANEL_TIMING -> stringResource(R.string.kbd_desc_app_panel_timing)
                     KeyBindingDialogStep.SET_APP -> stringResource(R.string.kbd_desc_select_app)
                     KeyBindingDialogStep.SET_LINK -> stringResource(R.string.selected_shortcut_desc)
                     KeyBindingDialogStep.SET_SHORTCUT_PROVIDER -> stringResource(R.string.shortcut_desc)
@@ -1037,14 +1085,21 @@ fun KeyBindingDialog(
 
                                     KeyBindingDialogActions.APP_PANEL -> {
                                         if (context.requireDisplayOverlay()) {
-                                            carouselPickSelected = emptySet()
-                                            carouselOrderedPackages = emptyList()
-                                            carouselAutoplayByPackage = emptyMap()
-                                            appPanelMode = true
-                                            appPanelStepMode = false
-                                            panelMaxFirst = true
-                                            panelOffsetPx = 0
-                                            step = KeyBindingDialogStep.SET_APP_PANEL_MODE
+                                            val existingPanel = editBind
+                                                ?.takeIf { it.config.action == KeyBindAction.APP_PANEL }
+                                            if (existingPanel != null) {
+                                                openParamsEdit(existingPanel)
+                                                paramsEntryStep = null
+                                            } else {
+                                                carouselPickSelected = emptySet()
+                                                carouselOrderedPackages = emptyList()
+                                                carouselAutoplayByPackage = emptyMap()
+                                                appPanelMode = true
+                                                appPanelStepMode = false
+                                                panelMaxFirst = true
+                                                panelOffsetPx = 0
+                                                step = KeyBindingDialogStep.SET_APP_PANEL_MODE
+                                            }
                                         }
                                     }
 
@@ -1358,7 +1413,14 @@ fun KeyBindingDialog(
                         .background(AppTheme.colors.surfaceMenu)
                         .clickable {
                             if (context.requireDisplayOverlay()) {
-                                step = KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL
+                                val existingPanel = editBind
+                                    ?.takeIf { it.config.action == KeyBindAction.CAR_FUNCTION_PANEL }
+                                if (existingPanel != null) {
+                                    openParamsEdit(existingPanel)
+                                    paramsEntryStep = null
+                                } else {
+                                    step = KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL
+                                }
                             }
                         },
                     verticalAlignment = Alignment.CenterVertically
@@ -1423,7 +1485,11 @@ fun KeyBindingDialog(
                             }
                         }
 
-                        if (function.hasConfigurableDefaultLevel() || function.hasConfigurableTempStep()) {
+                        if (
+                            function.hasConfigurableDefaultLevel() ||
+                            function.hasClimateSettings() ||
+                            function.hasSeatMemorySettings(carModel)
+                        ) {
                             Spacer(
                                 Modifier
                                     .fillMaxHeight()
@@ -1437,25 +1503,19 @@ fun KeyBindingDialog(
                                     .fillMaxHeight()
                                     .width(80.dp)
                                     .clickable {
-                                        if (function.hasConfigurableTempStep()) {
-                                            showClimateTempStepDialog = true
-                                        } else {
-                                            defaultLevelFunction = function
+                                        when {
+                                            function.hasClimateSettings() ->
+                                                showClimateSettingsDialog = true
+                                            function.hasSeatMemorySettings(carModel) ->
+                                                showSeatMemoryModeDialog = true
+                                            else -> defaultLevelFunction = function
                                         }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    painter = painterResource(
-                                        R.drawable.ic_settings
-                                    ),
-                                    contentDescription = stringResource(
-                                        if (function.hasConfigurableTempStep()) {
-                                            R.string.car_fn_default_temp_step_title
-                                        } else {
-                                            R.string.car_fn_default_level_title
-                                        }
-                                    ),
+                                    painter = painterResource(R.drawable.ic_settings),
+                                    contentDescription = null,
                                     tint = AppTheme.colors.contentAccent,
                                     modifier = Modifier.size(30.dp)
                                 )
@@ -1831,6 +1891,24 @@ fun KeyBindingDialog(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
+            }
+
+            KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE,
+            KeyBindingDialogStep.SET_APP_PANEL_TIMING -> Column(
+                modifier = Modifier
+                    .weight(1f, false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                FnPanelFinalStep(
+                    dataStore = dataStore,
+                    showAppStepDelay = step == KeyBindingDialogStep.SET_APP_PANEL_TIMING,
+                    showFnSettings = step == KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE,
+                    itemSpacing = if (step == KeyBindingDialogStep.SET_APP_PANEL_TIMING) {
+                        38.dp
+                    } else {
+                        16.dp
+                    },
+                )
             }
 
             KeyBindingDialogStep.SET_APP_PANEL_MODE -> Column(
@@ -2807,9 +2885,8 @@ fun KeyBindingDialog(
                     }
                 }
 
-                val lazyListState = rememberLazyListState()
                 val reorderableLazyListState =
-                    rememberReorderableLazyListState(lazyListState) { from, to ->
+                    rememberReorderableLazyListState(panelListState) { from, to ->
                         val fromIdx = from.index
                         val toIdx = to.index
                         if (fromIdx !in panelFunctions.indices ||
@@ -2827,7 +2904,7 @@ fun KeyBindingDialog(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    state = lazyListState
+                    state = panelListState
                 ) {
                     itemsIndexed(
                         items = panelFunctions,
@@ -3110,6 +3187,43 @@ fun KeyBindingDialog(
                 )
             }
 
+            val showPanelReset = when (step) {
+                KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL ->
+                    panelFunctions.indexOfFirst { it is DraggableCarFunctionItem.Divider } > 0
+                KeyBindingDialogStep.SET_APP_CAROUSEL_PICK ->
+                    appPanelMode && carouselPickSelected.isNotEmpty()
+                else -> false
+            }
+            if (showPanelReset) {
+                Text(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable {
+                            when (step) {
+                                KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL -> {
+                                    panelFunctions =
+                                        listOf(DraggableCarFunctionItem.Divider) +
+                                            panelCandidates.map {
+                                                DraggableCarFunctionItem.Function(it)
+                                            }
+                                    scope.launch { panelListState.scrollToItem(0) }
+                                }
+                                KeyBindingDialogStep.SET_APP_CAROUSEL_PICK -> {
+                                    carouselPickSelected = emptySet()
+                                    carouselOrderedPackages = emptyList()
+                                }
+                                else -> Unit
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    text = stringResource(R.string.kbd_reset_car_function_panel).uppercase(),
+                    style = AppTheme.typography.dialogButton,
+                    color = AppTheme.colors.contentPrimary.copy(.4f)
+                )
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3134,6 +3248,8 @@ fun KeyBindingDialog(
                         KeyBindingDialogStep.SET_CAR_FUNCTION -> R.string.back
                         KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL -> R.string.back
                         KeyBindingDialogStep.SET_PANEL_SETTINGS -> R.string.back
+                        KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE,
+                        KeyBindingDialogStep.SET_APP_PANEL_TIMING -> R.string.back
                         KeyBindingDialogStep.SET_APP -> R.string.back
                         KeyBindingDialogStep.SET_NAVI_MEDIA_PICK -> R.string.back
                         KeyBindingDialogStep.SET_CARPLAY_SCREEN -> R.string.back
@@ -3165,6 +3281,8 @@ fun KeyBindingDialog(
                         KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL ->
                             panelFunctions.indexOfFirst { it is DraggableCarFunctionItem.Divider } > 0
                         KeyBindingDialogStep.SET_PANEL_SETTINGS -> true
+                        KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE,
+                        KeyBindingDialogStep.SET_APP_PANEL_TIMING -> true
                         KeyBindingDialogStep.SET_APP -> apps?.any { it.isSelected } == true
                         KeyBindingDialogStep.SET_NAVI_MEDIA_PICK ->
                             apps?.any { it.packageName in NAVI_PKGS && it.isSelected } == true
@@ -3236,28 +3354,60 @@ fun KeyBindingDialog(
                                 }
 
                                 KeyBindingDialogStep.SET_PANEL_SETTINGS -> {
+                                    step = if (appPanelMode) {
+                                        KeyBindingDialogStep.SET_APP_PANEL_TIMING
+                                    } else {
+                                        KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE
+                                    }
+                                }
+
+                                KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE -> {
                                     scope.launch(Dispatchers.IO) {
                                         try {
                                             val name = bind?.bind
                                                 ?.let { keyBindStorage.getBindName(it) } ?: ""
-                                            val action: KeyBindAction
-                                            val payload: String
-                                            if (appPanelMode) {
-                                                action = KeyBindAction.APP_PANEL
-                                                payload = AppPanelConfig(appPanelStepMode, carouselOrderedPackages).encode()
-                                            } else {
-                                                action = KeyBindAction.CAR_FUNCTION_PANEL
-                                                payload = panelFunctions
-                                                    .takeWhile { it !is DraggableCarFunctionItem.Divider }
-                                                    .filterIsInstance<DraggableCarFunctionItem.Function>()
-                                                    .joinToString("|") { it.item.name }
-                                            }
+                                            val payload = panelFunctions
+                                                .takeWhile { it !is DraggableCarFunctionItem.Divider }
+                                                .filterIsInstance<DraggableCarFunctionItem.Function>()
+                                                .joinToString("|") { it.item.name }
                                             if (payload.isNotEmpty()) {
                                                 keyBindStorage.saveBinds(
                                                     name,
                                                     KeyBindConfig(
-                                                        action,
-                                                        PanelBindSettings(panelMaxFirst, panelOffsetPx, payload).encode()
+                                                        KeyBindAction.CAR_FUNCTION_PANEL,
+                                                        PanelBindSettings(
+                                                            panelMaxFirst,
+                                                            panelOffsetPx,
+                                                            payload
+                                                        ).encode()
+                                                    )
+                                                )
+                                            }
+                                            onDismiss()
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                }
+
+                                KeyBindingDialogStep.SET_APP_PANEL_TIMING -> {
+                                    scope.launch(Dispatchers.IO) {
+                                        try {
+                                            val name = bind?.bind
+                                                ?.let { keyBindStorage.getBindName(it) } ?: ""
+                                            val payload = AppPanelConfig(
+                                                appPanelStepMode,
+                                                carouselOrderedPackages
+                                            ).encode()
+                                            if (payload.isNotEmpty()) {
+                                                keyBindStorage.saveBinds(
+                                                    name,
+                                                    KeyBindConfig(
+                                                        KeyBindAction.APP_PANEL,
+                                                        PanelBindSettings(
+                                                            panelMaxFirst,
+                                                            panelOffsetPx,
+                                                            payload
+                                                        ).encode()
                                                     )
                                                 )
                                             }
@@ -3563,7 +3713,9 @@ fun KeyBindingDialog(
                             KeyBindingDialogStep.SET_ACTION -> R.string.next
                             KeyBindingDialogStep.SET_CAR_FUNCTION -> R.string.next
                             KeyBindingDialogStep.SET_CAR_FUNCTION_PANEL -> R.string.next
-                            KeyBindingDialogStep.SET_PANEL_SETTINGS -> android.R.string.ok
+                            KeyBindingDialogStep.SET_PANEL_SETTINGS -> R.string.next
+                            KeyBindingDialogStep.SET_FN_PANEL_APPEARANCE,
+                            KeyBindingDialogStep.SET_APP_PANEL_TIMING -> android.R.string.ok
                             KeyBindingDialogStep.SET_APP -> android.R.string.ok
                             KeyBindingDialogStep.SET_NAVI_MEDIA_PICK -> android.R.string.ok
                             KeyBindingDialogStep.SET_CARPLAY_SCREEN -> android.R.string.ok
@@ -3598,56 +3750,124 @@ fun KeyBindingDialog(
             function = function,
             dataStore = dataStore,
             onLevelSelected = { level ->
-                scope.launch(Dispatchers.IO) {
-                    function.defaultLevelPrefKey()?.let { prefKey ->
-                        dataStore.saveValue(prefKey, level)
-                    }
-                    val name = bind?.bind
-                        ?.let { keyBindStorage.getBindName(it) }
-                        ?: ""
-                    keyBindStorage.saveBinds(
-                        name,
-                        KeyBindConfig(
-                            action = KeyBindAction.CAR_FUNCTION,
-                            value = function.name
-                        )
-                    )
-                    withContext(Dispatchers.Main) {
-                        defaultLevelFunction = null
-                        onDismiss()
-                    }
-                }
+                setCarFunction(
+                    function = function,
+                    before = {
+                        function.defaultLevelPrefKey()?.let { dataStore.saveValue(it, level) }
+                    },
+                    onSet = { defaultLevelFunction = null },
+                )
             },
-            onDismiss = { defaultLevelFunction = null }
+            onDismiss = { defaultLevelFunction = null },
         )
     }
 
-    if (showClimateTempStepDialog) {
-        ClimateTempStepDialog(
+    if (showClimateSettingsDialog) {
+        ClimateSettingsDialog(
             uiScaleState = uiScaleState,
             dataStore = dataStore,
-            onStepSelected = { step ->
-                scope.launch(Dispatchers.IO) {
-                    dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP, step)
-                    val name = bind?.bind
-                        ?.let { keyBindStorage.getBindName(it) }
-                        ?: ""
-                    keyBindStorage.saveBinds(
-                        name,
-                        KeyBindConfig(
-                            action = KeyBindAction.CAR_FUNCTION,
-                            value = CarFunction.CLIMATE_MENU.name
-                        )
-                    )
-                    withContext(Dispatchers.Main) {
-                        showClimateTempStepDialog = false
-                        onDismiss()
-                    }
+            onSelected = {
+                setCarFunction(CarFunction.CLIMATE_MENU) {
+                    showClimateSettingsDialog = false
                 }
             },
-            onDismiss = { showClimateTempStepDialog = false }
+            onDismiss = { showClimateSettingsDialog = false },
         )
     }
+
+    if (showSeatMemoryModeDialog) {
+        SeatMemoryModeDialog(
+            uiScaleState = uiScaleState,
+            dataStore = dataStore,
+            defaultStock = CarFunction.defaultSeatMemoryStock(carModel),
+            onModeSelected = { stock ->
+                setCarFunction(
+                    function = CarFunction.SEAT_MEMORY,
+                    before = {
+                        dataStore.saveValue(GeneralPrefs.CAR_FN_SEAT_MEMORY_STOCK, stock)
+                    },
+                    onSet = { showSeatMemoryModeDialog = false },
+                )
+            },
+            onDismiss = { showSeatMemoryModeDialog = false },
+        )
+    }
+    }
+}
+
+@Composable
+private fun ColumnScope.FnPanelFinalStep(
+    dataStore: DataStoreRepository,
+    showAppStepDelay: Boolean,
+    showFnSettings: Boolean,
+    itemSpacing: Dp = 16.dp,
+) {
+    Spacer(Modifier.height(10.dp))
+    if (showAppStepDelay) {
+        FnAppPanelSlider(
+            dataStore = dataStore,
+            labelRes = R.string.app_panel_step_delay,
+            prefKey = GeneralPrefs.APP_PANEL_STEP_DELAY,
+            defaultMs = APP_PANEL_STEP_DELAY_DEFAULT_MS,
+            valueRange = 500..5000,
+        )
+        Spacer(Modifier.height(itemSpacing))
+    }
+    FnAppPanelSlider(
+        dataStore = dataStore,
+        labelRes = R.string.fn_panel_hide_delay,
+        prefKey = GeneralPrefs.FN_PANEL_HIDE_DELAY,
+        defaultMs = FN_PANEL_HIDE_DELAY_DEFAULT_MS,
+        valueRange = 1000..10000,
+    )
+    if (showFnSettings) {
+        Spacer(Modifier.height(itemSpacing))
+        FnPanelSettings(
+            dataStore = dataStore,
+            switcherModifier = Modifier.padding(horizontal = 20.dp),
+            contentHorizontalPadding = 42.dp,
+            itemSpacing = 12.dp,
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+@Composable
+private fun FnAppPanelSlider(
+    dataStore: DataStoreRepository,
+    @androidx.annotation.StringRes labelRes: Int,
+    prefKey: Preferences.Key<Int>,
+    defaultMs: Int,
+    valueRange: IntRange,
+) {
+    val scope = rememberCoroutineScope()
+    val value by dataStore
+        .getValueFlow(prefKey, defaultMs)
+        .collectAsState(initial = defaultMs)
+    val label = stringResource(labelRes)
+    Text(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 42.dp),
+        textAlign = TextAlign.Left,
+        text = "$label: " + String.format(Locale.US, "%.1f сек", value / 1000.0),
+        color = AppTheme.colors.contentPrimary
+    )
+    ValueSlider(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 36.dp),
+        value = value,
+        valueRange = valueRange,
+        onValueChange = { newValue ->
+            scope.launch(Dispatchers.IO) {
+                dataStore.saveValue(prefKey, newValue)
+            }
+        },
+        enabled = true,
+        defaultMark = defaultMs,
+        step = 100
+    )
 }
 
 @Composable
@@ -3688,77 +3908,164 @@ private fun DriveModeToastPrefRow(
 }
 
 @Composable
-private fun ClimateTempStepDialog(
+private fun CarFunctionChoiceTitle(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        color = AppTheme.colors.contentPrimary,
+        style = AppTheme.typography.confirmDialogTitle,
+        textAlign = TextAlign.Center,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 2,
+    )
+}
+
+@Composable
+private fun CarFunctionChoiceRow(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        options.forEachIndexed { index, label ->
+            val selected = selectedIndex == index
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (selected) AppTheme.colors.contentAccent.copy(0.25f)
+                        else AppTheme.colors.surfaceMenu,
+                    )
+                    .border(
+                        if (selected) 2.dp else 0.dp,
+                        if (selected) AppTheme.colors.contentAccent else Color.Transparent,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = AppTheme.colors.contentPrimary,
+                    style = AppTheme.typography.screenTitle,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CarFunctionChoiceSection(
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    CarFunctionChoiceTitle(title)
+    Spacer(Modifier.height(18.dp))
+    CarFunctionChoiceRow(options, selectedIndex, onSelect)
+}
+
+@Composable
+private fun CarFunctionChoiceDialog(
+    uiScaleState: Float?,
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) = BaseDialog(uiScaleState = uiScaleState, maxWidth = 420, onDismiss = onDismiss) {
+    Column(Modifier.padding(top = 22.dp, bottom = 18.dp)) {
+        CarFunctionChoiceSection(title, options, selectedIndex, onSelect)
+    }
+}
+
+@Composable
+private fun ClimateSettingsDialog(
     uiScaleState: Float?,
     dataStore: DataStoreRepository,
-    onStepSelected: (Float) -> Unit,
+    onSelected: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val seats by dataStore
+        .getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_SEATS, false)
+        .collectAsState(initial = false)
     val selectedStep by dataStore
         .getValueFlow(
             GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
             CarFunction.DEFAULT_CLIMATE_TEMP_STEP,
         )
         .collectAsState(initial = CarFunction.DEFAULT_CLIMATE_TEMP_STEP)
-    val normalizedSelected = if (selectedStep >= 1.0f) 1.0f else 0.5f
 
-    BaseDialog(
-        uiScaleState = uiScaleState,
-        maxWidth = 420,
-        onDismiss = onDismiss
-    ) {
-        Column(modifier = Modifier.padding(top = 22.dp, bottom = 18.dp)) {
-            Text(
-                text = stringResource(R.string.car_fn_default_temp_step_title),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                color = AppTheme.colors.contentPrimary,
-                style = AppTheme.typography.confirmDialogTitle,
-                textAlign = TextAlign.Center,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 2
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CarFunction.CLIMATE_TEMP_STEPS.forEach { step ->
-                    val selected = normalizedSelected == step
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (selected) AppTheme.colors.contentAccent.copy(alpha = 0.25f)
-                                else AppTheme.colors.surfaceMenu
-                            )
-                            .border(
-                                width = if (selected) 2.dp else 0.dp,
-                                color = if (selected) AppTheme.colors.contentAccent
-                                else Color.Transparent,
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .clickable { onStepSelected(step) }
-                            .padding(vertical = 18.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (step >= 1.0f) "1.0°" else "0.5°",
-                            color = AppTheme.colors.contentPrimary,
-                            style = AppTheme.typography.screenTitle,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
+    fun saveAndClose(block: suspend () -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            block()
+            withContext(Dispatchers.Main) { onSelected() }
         }
     }
+
+    BaseDialog(uiScaleState = uiScaleState, maxWidth = 420, onDismiss = onDismiss) {
+        Column(Modifier.padding(top = 22.dp, bottom = 18.dp)) {
+            CarFunctionChoiceSection(
+                title = stringResource(R.string.car_fn_default_temp_step_title),
+                options = listOf("0.5°", "1.0°"),
+                selectedIndex = if (selectedStep >= 1.0f) 1 else 0,
+                onSelect = { index ->
+                    saveAndClose {
+                        dataStore.saveValue(
+                            GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
+                            CarFunction.CLIMATE_TEMP_STEPS[index],
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.height(51.dp))
+            CarFunctionChoiceSection(
+                title = stringResource(R.string.car_fn_climate_menu_mode_title),
+                options = listOf(
+                    stringResource(R.string.car_fn_climate_menu_mode_ac),
+                    stringResource(R.string.car_fn_climate_menu_mode_seats),
+                ),
+                selectedIndex = if (seats) 1 else 0,
+                onSelect = { index ->
+                    saveAndClose {
+                        dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_SEATS, index == 1)
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeatMemoryModeDialog(
+    uiScaleState: Float?,
+    dataStore: DataStoreRepository,
+    defaultStock: Boolean,
+    onModeSelected: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val stock by dataStore
+        .getValueFlow(GeneralPrefs.CAR_FN_SEAT_MEMORY_STOCK, defaultStock)
+        .collectAsState(initial = defaultStock)
+    CarFunctionChoiceDialog(
+        uiScaleState = uiScaleState,
+        title = stringResource(R.string.car_fn_seat_memory_mode_title),
+        options = listOf(
+            stringResource(R.string.car_fn_seat_memory_mode_stock),
+            stringResource(R.string.car_fn_seat_memory_mode_hidden),
+        ),
+        selectedIndex = if (stock) 0 else 1,
+        onSelect = { onModeSelected(it == 0) },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
@@ -3774,61 +4081,14 @@ private fun CarFunctionDefaultLevelDialog(
         prefKey?.let { dataStore.getValueFlow(it, CarFunction.DEFAULT_HEAT_VENT_LEVEL) }
             ?: flowOf(CarFunction.DEFAULT_HEAT_VENT_LEVEL)
     }.collectAsState(initial = CarFunction.DEFAULT_HEAT_VENT_LEVEL)
-
-    BaseDialog(
+    CarFunctionChoiceDialog(
         uiScaleState = uiScaleState,
-        maxWidth = 420,
-        onDismiss = onDismiss
-    ) {
-        Column(modifier = Modifier.padding(top = 22.dp, bottom = 18.dp)) {
-            Text(
-                text = stringResource(R.string.car_fn_default_level_title),
-                modifier = Modifier.padding(horizontal = 24.dp),
-                color = AppTheme.colors.contentPrimary,
-                style = AppTheme.typography.confirmDialogTitle,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 2
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                (1..3).forEach { level ->
-                    val selected = selectedLevel == level
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (selected) AppTheme.colors.contentAccent.copy(alpha = 0.25f)
-                                else AppTheme.colors.surfaceMenu
-                            )
-                            .border(
-                                width = if (selected) 2.dp else 0.dp,
-                                color = if (selected) AppTheme.colors.contentAccent
-                                else Color.Transparent,
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .clickable { onLevelSelected(level) }
-                            .padding(vertical = 18.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = level.toString(),
-                            color = AppTheme.colors.contentPrimary,
-                            style = AppTheme.typography.screenTitle,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
-    }
+        title = stringResource(R.string.car_fn_default_level_title),
+        options = listOf("1", "2", "3"),
+        selectedIndex = (selectedLevel - 1).coerceIn(0, 2),
+        onSelect = { onLevelSelected(it + 1) },
+        onDismiss = onDismiss,
+    )
 }
 
 // Decorates an existing pattern the same way the key interceptor does

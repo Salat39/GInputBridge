@@ -50,9 +50,14 @@ object GeneralPrefs {
     val CAR_FN_DEFAULT_WHEEL_HEAT = intPreferencesKey("CAR_FN_DEFAULT_WHEEL_HEAT")
     val CAR_FN_DEFAULT_DRIVER_HEAT = intPreferencesKey("CAR_FN_DEFAULT_DRIVER_HEAT")
     val CAR_FN_DEFAULT_PASSENGER_HEAT = intPreferencesKey("CAR_FN_DEFAULT_PASSENGER_HEAT")
+    val CAR_FN_DEFAULT_REAR_LEFT_HEAT = intPreferencesKey("CAR_FN_DEFAULT_REAR_LEFT_HEAT")
+    val CAR_FN_DEFAULT_REAR_RIGHT_HEAT = intPreferencesKey("CAR_FN_DEFAULT_REAR_RIGHT_HEAT")
     val CAR_FN_DEFAULT_DRIVER_VENT = intPreferencesKey("CAR_FN_DEFAULT_DRIVER_VENT")
     val CAR_FN_DEFAULT_PASSENGER_VENT = intPreferencesKey("CAR_FN_DEFAULT_PASSENGER_VENT")
     val CAR_FN_CLIMATE_TEMP_STEP = floatPreferencesKey("CAR_FN_CLIMATE_TEMP_STEP")
+    val CAR_FN_CLIMATE_SEATS = booleanPreferencesKey("CAR_FN_CLIMATE_SEATS")
+    val CAR_FN_SEAT_MEMORY_STOCK = booleanPreferencesKey("CAR_FN_SEAT_MEMORY_STOCK")
+    val CAR_MODEL = stringPreferencesKey("CAR_MODEL")
 
     // Not in ALL_KEYS - import restores these keys only when the backup contains them
     val ENABLED_MEDIA_APPS = stringPreferencesKey("ENABLED_MEDIA_APPS")
@@ -109,9 +114,14 @@ object GeneralPrefs {
             CAR_FN_DEFAULT_WHEEL_HEAT,
             CAR_FN_DEFAULT_DRIVER_HEAT,
             CAR_FN_DEFAULT_PASSENGER_HEAT,
+            CAR_FN_DEFAULT_REAR_LEFT_HEAT,
+            CAR_FN_DEFAULT_REAR_RIGHT_HEAT,
             CAR_FN_DEFAULT_DRIVER_VENT,
             CAR_FN_DEFAULT_PASSENGER_VENT,
             CAR_FN_CLIMATE_TEMP_STEP,
+            CAR_FN_CLIMATE_SEATS,
+            CAR_FN_SEAT_MEMORY_STOCK,
+            CAR_MODEL,
         )
 
     val DYNAMIC_PREFIX_KEYS

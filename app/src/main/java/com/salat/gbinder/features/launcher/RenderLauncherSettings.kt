@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +26,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -41,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,11 +46,11 @@ import com.salat.gbinder.R
 import com.salat.gbinder.components.toast
 import com.salat.gbinder.datastore.LauncherPrefs
 import com.salat.gbinder.datastore.LauncherStorageRepository
-import com.salat.gbinder.entity.CarFunctionPalette
 import com.salat.gbinder.entity.DisplayLauncherApp
 import com.salat.gbinder.entity.DisplayLauncherConfig
 import com.salat.gbinder.entity.DisplayLauncherItemType
 import com.salat.gbinder.entity.SegmentTogglerItem
+import com.salat.gbinder.features.carFunctions.FnPanelSettings
 import com.salat.gbinder.ui.RangeValueSlider
 import com.salat.gbinder.ui.RenderSwitcher
 import com.salat.gbinder.ui.SegmentToggler
@@ -1009,101 +1004,17 @@ fun ColumnScope.RenderLauncherSettings(
 
     Spacer(Modifier.height(26.dp))
 
-    Text(
-        modifier = Modifier.padding(horizontal = 42.dp),
-        text = stringResource(R.string.car_function_palette),
-        style = AppTheme.typography.overlayLauncherSettingsTitle,
-        color = AppTheme.colors.contentPrimary
-    )
-
-    Spacer(Modifier.height(16.dp))
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 42.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        CarFunctionPalette.entries.forEach { palette ->
-            RenderCarFunctionPaletteOption(
-                modifier = Modifier.weight(1f),
-                palette = palette,
-                selected = palette == config.carFunctionPalette,
-                onSelect = {
-                    scope.launch {
-                        storage.dataStore.saveValue(LauncherPrefs.LAUNCHER_CAR_FUNCTION_PALETTE, palette.ordinal)
-                    }
-                }
-            )
-        }
-    }
-
-    Spacer(Modifier.height(26.dp))
-
-    RenderSwitcher(
-        modifier = Modifier.padding(horizontal = 18.dp),
-        title = stringResource(R.string.car_function_accent_mode),
-        subtitle = stringResource(R.string.car_function_accent_mode_desc),
-        value = config.carFunctionAccent,
-        enable = true,
-        isNegative = false,
-        groupDivider = false,
-        subtitleColor = AppTheme.colors.contentPrimary.copy(.7f),
+    FnPanelSettings(
+        dataStore = storage.dataStore,
+        switcherModifier = Modifier.padding(horizontal = 18.dp),
+        contentHorizontalPadding = 42.dp,
         titleStyle = AppTheme.typography.overlayLauncherSettingsTitle,
         subtitleStyle = AppTheme.typography.overlayLauncherSettingsSubtitle,
-        onChange = {
-            scope.launch {
-                storage.dataStore.saveValue(LauncherPrefs.LAUNCHER_CAR_FUNCTION_ACCENT, it)
-            }
-        }
+        subtitleColor = AppTheme.colors.contentPrimary.copy(.7f),
+        itemSpacing = 26.dp,
     )
 
     Spacer(Modifier.height(64.dp))
-}
-
-@Composable
-private fun RenderCarFunctionPaletteOption(
-    modifier: Modifier,
-    palette: CarFunctionPalette,
-    selected: Boolean,
-    onSelect: () -> Unit
-) {
-    val colors = palette.colors(AppTheme.colors.isDark)
-    val background = if (selected) colors.tile else colors.softTile
-    val content = if (selected) Color.White else colors.softContent
-    Row(
-        modifier = modifier
-            .height(64.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(background)
-            .clickable(onClick = onSelect)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(28.dp)
-            )
-        } else {
-            Icon(
-                painter = painterResource(R.drawable.ic_fn_climate),
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = stringResource(palette.titleRes),
-            style = AppTheme.typography.overlayLauncherSettingsSubtitle,
-            color = content,
-            maxLines = 1
-        )
-    }
 }
 
 /**

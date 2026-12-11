@@ -42,6 +42,8 @@ class CarFunctionController(
     private val showMirrorDialog: () -> Unit,
     private val defaultHeatVentLevel: (CarFunction) -> Int = { CarFunction.DEFAULT_HEAT_VENT_LEVEL },
     private val climateTempStep: () -> Float = { CarFunction.DEFAULT_CLIMATE_TEMP_STEP },
+    private val climateSeats: () -> Boolean = { false },
+    private val seatMemoryStock: () -> Boolean = { false },
     private val isIgnitionDriving: () -> Boolean = { true },
 ) {
     private val mutex = Mutex()
@@ -157,6 +159,8 @@ class CarFunctionController(
                     CarFunction.WHEEL_HEAT,
                     CarFunction.DRIVER_HEAT,
                     CarFunction.PASSENGER_HEAT,
+                    CarFunction.REAR_LEFT_HEAT,
+                    CarFunction.REAR_RIGHT_HEAT,
                     CarFunction.DRIVER_VENT,
                     CarFunction.PASSENGER_VENT -> {
                         val turnedOn = toggleHeatVent(function)
@@ -238,6 +242,8 @@ class CarFunctionController(
         CarFunction.WHEEL_HEAT,
         CarFunction.DRIVER_HEAT,
         CarFunction.PASSENGER_HEAT,
+        CarFunction.REAR_LEFT_HEAT,
+        CarFunction.REAR_RIGHT_HEAT,
         CarFunction.DRIVER_VENT,
         CarFunction.PASSENGER_VENT,
         CarFunction.FRONT_DEFROST,
@@ -252,12 +258,35 @@ class CarFunctionController(
             return
         }
         refreshTempLimits()
-        launchPackage(climatePackage)
+        if (climateSeats()) {
+            openHvacPage(HVAC_PAGE_SEAT)
+        } else {
+            launchPackage(climatePackage)
+        }
+        beginClimatePadSession()
+    }
+
+    private suspend fun beginClimatePadSession() {
         levelExpireJob?.cancel()
         levelExpireJob = null
         session.set(PadSession.Climate(fanMode = false))
         lockMediaControl(LEVEL_LOCK_SEC, true)
         toast(R.string.car_fn_toast_temperature)
+    }
+
+    private fun openHvacPage(page: Int, seatPage: Int? = null) {
+        scope.launch(Dispatchers.Main) {
+            runCatching {
+                context.startActivity(
+                    Intent().apply {
+                        component = ComponentName(SEAT_MEMORY_PACKAGE, HVAC_MAIN_ACTIVITY)
+                        putExtra(ENTER_HVAC_PAGE, page)
+                        if (seatPage != null) putExtra(ENTER_SEAT_PAGE, seatPage)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                )
+            }.onFailure { Timber.e(it) }
+        }
     }
 
     private suspend fun hideClimateMenu() {
@@ -325,14 +354,15 @@ class CarFunctionController(
     }
 
     private fun openSeatMemory() {
+        if (seatMemoryStock()) {
+            openHvacPage(HVAC_PAGE_SEAT, SEAT_PAGE_POSITION)
+            return
+        }
         scope.launch(Dispatchers.Main) {
             runCatching {
                 context.startActivity(
                     Intent().apply {
-                        component = ComponentName(
-                            SEAT_MEMORY_PACKAGE,
-                            SEAT_MEMORY_ACTIVITY,
-                        )
+                        component = ComponentName(SEAT_MEMORY_PACKAGE, SEAT_MEMORY_ACTIVITY)
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
                     }
                 )
@@ -466,6 +496,8 @@ class CarFunctionController(
             CarFunction.WHEEL_HEAT -> R.string.car_fn_toast_wheel_heat to R.string.car_fn_toast_status_off_m
             CarFunction.DRIVER_HEAT -> R.string.car_fn_toast_driver_heat to R.string.car_fn_toast_status_off_m
             CarFunction.PASSENGER_HEAT -> R.string.car_fn_toast_passenger_heat to R.string.car_fn_toast_status_off_m
+            CarFunction.REAR_LEFT_HEAT -> R.string.car_fn_toast_rear_left_heat to R.string.car_fn_toast_status_off_m
+            CarFunction.REAR_RIGHT_HEAT -> R.string.car_fn_toast_rear_right_heat to R.string.car_fn_toast_status_off_m
             CarFunction.DRIVER_VENT -> R.string.car_fn_toast_driver_vent to R.string.car_fn_toast_status_off_f
             CarFunction.PASSENGER_VENT -> R.string.car_fn_toast_passenger_vent to R.string.car_fn_toast_status_off_f
             else -> return
@@ -880,6 +912,12 @@ class CarFunctionController(
         private const val SEAT_MEMORY_PACKAGE = "com.geely.hvac"
         private const val SEAT_MEMORY_ACTIVITY =
             "com.geely.hvac.activity.SeatSetDetailActivity"
+        private const val HVAC_MAIN_ACTIVITY =
+            "com.geely.hvac.activity.GlyMainActivity"
+        private const val ENTER_HVAC_PAGE = "enter_hvac_page"
+        private const val ENTER_SEAT_PAGE = "enter_seat_page"
+        private const val HVAC_PAGE_SEAT = 1
+        private const val SEAT_PAGE_POSITION = 4
         const val KEY_PREV = 200088
         const val KEY_NEXT = 200087
         const val KEY_PLAY = 200085

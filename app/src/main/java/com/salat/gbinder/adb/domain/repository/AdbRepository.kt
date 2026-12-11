@@ -13,6 +13,8 @@ interface AdbRepository {
     // Keeps the command output even when the exit code is not zero
     suspend fun executeRaw(command: String): AdbCommandResult
 
+    suspend fun executeBackground(command: String, timeoutMs: Long): AdbCommandResult
+
     fun cancelTerminalCommand()
 
     suspend fun setAtlasWheelSettings(): String

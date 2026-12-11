@@ -569,7 +569,8 @@ class CarFunctionPanelOverlayService : Service() {
                                                 RenderLauncherMyAppCell(
                                                     app = item,
                                                     cellSize = cnf.iconSize,
-                                                    enableText = cnf.iconTextEnable,
+                                                    enableText = cnf.iconTextEnable &&
+                                                        cnf.carFunctionLabels,
                                                     iconRound = cnf.iconRound,
                                                     textSize = cnf.iconTextSize,
                                                     textPadding = cnf.iconTextPadding,
@@ -608,7 +609,8 @@ class CarFunctionPanelOverlayService : Service() {
                                                                 function.isAvailableFor(carModel),
                                                             palette = cnf.carFunctionPalette,
                                                             accent = cnf.carFunctionAccent,
-                                                            pressed = pressed
+                                                            pressed = pressed,
+                                                            yellowLevels = cnf.carFunctionYellowLevels
                                                         )
                                                     }
                                                 )
