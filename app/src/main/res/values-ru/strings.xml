@@ -23,10 +23,10 @@
     <string name="grant_notification_access">Для корректной работы предоставьте приложению «доступ к уведомлениям»</string>
     <string name="accessibility_features">Спец. возможности</string>
     <string name="settings">Настройки</string>
-    <string name="binder_active">Слушатель активен</string>
-    <string name="binder_disabled">Слушатель отключен</string>
+    <string name="binder_active">Сервис активен</string>
+    <string name="binder_disabled">Сервис отключён</string>
     <string name="enable">Включить</string>
-    <string name="key_binder_sync">Слушатель нажатий</string>
+    <string name="key_binder_sync">Работу приложения: кнопки, медиа, режимы вождения, API и фоновые функции</string>
     <string name="refresh_rate">Частота синхронизации</string>
 
     <string name="media_source">Медиаисточник</string>
@@ -77,7 +77,7 @@
 
     <string name="show_documentation">Показать API</string>
     <string name="api_documentation_title">API</string>
-    <string name="api_documentation_subtitle">Broadcast-интенты для MacroDroid и других приложений автоматизации</string>
+    <string name="api_documentation_subtitle">Broadcast-интенты для MacroDroid и других приложений автоматизации. Требует включения главного переключателя</string>
     <string name="media_control">Управление медиа</string>
     <string name="media_control_desc">Активируйте эту функцию, чтобы использовать кнопки руля для переключения треков, паузы и воспроизведения. Когда медиаприложение показывается на экране, управление автоматически переходит к нему</string>
     <string name="media_apps">Медиаприложения</string>
@@ -108,10 +108,12 @@
     <string name="kbd_pattern_long">Долгое нажатие</string>
     <string name="kbd_pattern_multi">Мультилонг</string>
     <string name="kbd_pattern_short">Короткое нажатие</string>
+    <string name="kbd_pattern_wheel_scroll">Прокрутка колеса</string>
     <string name="kbd_pattern_double2">двойное</string>
     <string name="kbd_pattern_long2">долгое</string>
     <string name="kbd_pattern_multi2">мультилонг</string>
     <string name="kbd_pattern_short2">короткое</string>
+    <string name="kbd_pattern_wheel_scroll2">прокрутка</string>
     <string name="kbd_edit_title">Изменить</string>
     <string name="kbd_edit_subtitle">Выберите что хотите изменить</string>
     <string name="kbd_edit_keys_title">Кнопки</string>
@@ -627,6 +629,10 @@
     <string name="alternative_menu_detection">Альт. определение \"Menu\"</string>
     <string name="alternative_menu_detection_desc">Если у вас не определяются долгие нажатия кнопки \"Menu\", попробуйте включить альтернативный способ определения нажатий для этой кнопки</string>
     <string name="alternative_mute_detection">Альт. определение \"Mute\"</string>
+    <string name="alternative_wheel_volume">Определять прокрутку колеса</string>
+    <string name="alternative_wheel_volume_desc">Позволяет назначать действия на прокрутку колеса громкости на руле вверх и вниз</string>
+    <string name="wheel_cancel_volume">Не менять громкость при срабатывании</string>
+    <string name="wheel_cancel_volume_desc">Громкость не меняется, если на направление прокрутки назначено действие</string>
     <string name="alternative_mute_detection_desc">Если у вас не определяются долгие нажатия кнопки \"Mute\", попробуйте включить альтернативный способ определения нажатий для этой кнопки</string>
     <string name="return_to_previous_app">Возврат в прошлое приложение</string>
     <string name="return_to_previous_app_desc">Разворачивает предыдущее открытое приложение</string>
@@ -883,6 +889,21 @@ SMART - Включает только если ранее было включе�
 <strong>Дополнение1</strong>: command = выполненная команда<br>
 <strong>Дополнение2</strong>: exitCode = код завершения, 0 = успех, -1 = ADB не подключён или ошибка транспорта, -2 = таймаут<br>
 <strong>Дополнение3</strong>: output = вывод команды
+]]></string>
+
+    <string name="api_text13"><![CDATA[<strong>Громкость с руля</strong>
+<br>
+<br>
+Временное отключение регулировки громкости колесом на руле. Назначенные действия и рычаг на центральной панели продолжают работать:
+<br>
+В MacroDroid: Действия -> Отправить интент
+<br>
+<strong>Цель</strong>: Broadcast<br>
+<strong>Действие:</strong> com.salat.gbinder.SET_WHEEL_VOLUME_CONTROL<br>
+<strong>Пакет</strong>: com.salat.gbinder<br><br>
+<strong>Дополнение1:</strong> enabled=[0|1] -> 0 отключает регулировку, 1 сразу возвращает её<br>
+<strong>Дополнение2:</strong> duration -> время отключения в секундах, по умолчанию 60 (необязательно)<br><br>
+Повторная отправка enabled = 0 запускает отсчёт заново
 ]]></string>
     <string name="apply">Применить</string>
     <string name="geely_launcher_empty_grid">Нажмите + чтобы добавить</string>

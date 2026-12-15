@@ -34,6 +34,9 @@ class StateKeeperRepositoryImpl : StateKeeperRepository {
     private val _canAccessibility = MutableStateFlow(false)
     override val canAccessibility = _canAccessibility.asStateFlow()
 
+    private val _appEnabled = MutableStateFlow(false)
+    override val appEnabled = _appEnabled.asStateFlow()
+
     override fun setLauncherManagerState(state: LauncherManagerState) {
         _launcherManagerState.update { state }
     }
@@ -44,6 +47,10 @@ class StateKeeperRepositoryImpl : StateKeeperRepository {
 
     override fun setCanAccessibility(value: Boolean) {
         _canAccessibility.update { value }
+    }
+
+    override fun setAppEnabled(value: Boolean) {
+        _appEnabled.update { value }
     }
 
     private val _logChannel = MutableSharedFlow<Pair<String, Boolean>>(

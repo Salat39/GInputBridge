@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import coil.compose.AsyncImage
 import com.salat.gbinder.DebugKeyBindHarness
 import com.salat.gbinder.APP_ICON_QUALITY
@@ -123,6 +124,7 @@ import com.salat.gbinder.features.launcher.NAVI_PKGS
 import com.salat.gbinder.startOverlay
 import com.salat.gbinder.stopOverlay
 import com.salat.gbinder.mappers.resolveKeyCodeLabel
+import com.salat.gbinder.mappers.resolveShortClickLabel
 import com.salat.gbinder.mappers.toAllDisplay
 import com.salat.gbinder.ui.reordable.ReorderableItem
 import com.salat.gbinder.ui.reordable.rememberReorderableLazyListState
@@ -933,52 +935,16 @@ fun KeyBindingDialog(
 
             KeyBindingDialogStep.SET_KEY_BIND -> {
 
-                // Apply key interceptor
-                DisposableEffect(true) {
-                    GlobalState.keyBindingMode.tryEmit(true)
-                    onDispose {
-                        GlobalState.keyBindingMode.tryEmit(false)
+                LifecycleStartEffect(Unit) {
+                    GlobalState.keyBindingMode.value = true
+                    onStopOrDispose {
+                        GlobalState.keyBindingMode.value = false
                     }
                 }
 
                 // Intercept key
                 ObserveAsEvents(GlobalState.keyBindingFlow) { keyBind ->
-                    val decorTitle = when (keyBind) {
-                        is KeyBindPattern.DoubleClick -> context.getString(R.string.kbd_pattern_double)
-                        is KeyBindPattern.LongPress -> context.getString(R.string.kbd_pattern_long)
-                        is KeyBindPattern.MultiLong -> context.getString(R.string.kbd_pattern_multi)
-                        is KeyBindPattern.ShortClick -> context.getString(R.string.kbd_pattern_short)
-                    }
-
-                    val decorItems = mutableMapOf<Int, String>()
-                    when (keyBind) {
-                        is KeyBindPattern.DoubleClick -> {
-                            decorItems[keyBind.keyCode] =
-                                context.resolveKeyCodeLabel(keyBind.keyCode)
-                        }
-
-                        is KeyBindPattern.LongPress -> {
-                            decorItems[keyBind.keyCode] =
-                                context.resolveKeyCodeLabel(keyBind.keyCode)
-                        }
-
-                        is KeyBindPattern.MultiLong -> {
-                            keyBind.keyCodes.forEach { code ->
-                                decorItems[code] = context.resolveKeyCodeLabel(code)
-                            }
-                        }
-
-                        is KeyBindPattern.ShortClick -> {
-                            decorItems[keyBind.keyCode] =
-                                context.resolveKeyCodeLabel(keyBind.keyCode)
-                        }
-                    }
-
-                    bind = PickedKeyBind(
-                        title = decorTitle,
-                        bind = keyBind,
-                        keyTitles = decorItems.toMap()
-                    )
+                    bind = keyBind.toPickedKeyBind(context)
                 }
 
                 val isLandscape = rememberIsLandscape()
@@ -4091,13 +4057,12 @@ private fun CarFunctionDefaultLevelDialog(
     )
 }
 
-// Decorates an existing pattern the same way the key interceptor does
 private fun KeyBindPattern.toPickedKeyBind(context: Context): PickedKeyBind {
     val title = when (this) {
         is KeyBindPattern.DoubleClick -> context.getString(R.string.kbd_pattern_double)
         is KeyBindPattern.LongPress -> context.getString(R.string.kbd_pattern_long)
         is KeyBindPattern.MultiLong -> context.getString(R.string.kbd_pattern_multi)
-        is KeyBindPattern.ShortClick -> context.getString(R.string.kbd_pattern_short)
+        is KeyBindPattern.ShortClick -> context.resolveShortClickLabel(keyCode)
     }
 
     val codes = when (this) {

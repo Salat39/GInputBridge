@@ -92,6 +92,7 @@ import com.salat.gbinder.FN_PANEL_HIDE_DELAY_DEFAULT_MS
 import com.salat.gbinder.ModelHelper
 import com.salat.gbinder.R
 import com.salat.gbinder.components.ComposeWindowLifecycleOwner
+import com.salat.gbinder.components.OverlayWheel
 import com.salat.gbinder.components.inMainToast
 import com.salat.gbinder.components.launchApp
 import com.salat.gbinder.datastore.DataStoreRepository
@@ -100,6 +101,7 @@ import com.salat.gbinder.entity.AppPanelConfig
 import com.salat.gbinder.entity.CarFunction
 import com.salat.gbinder.entity.DisplayLauncherItem
 import com.salat.gbinder.entity.DisplayLauncherItemType
+import com.salat.gbinder.entity.KeyBindAction
 import com.salat.gbinder.entity.PanelBindSettings
 import com.salat.gbinder.features.launcher.LauncherCarFunctionStates
 import com.salat.gbinder.features.launcher.LauncherDataRepository
@@ -333,13 +335,13 @@ class CarFunctionPanelOverlayService : Service() {
         launchApp(item.packageName, item.launchActivity)
     }
 
-    private fun advanceSelection() {
+    private fun advanceSelection(step: Int = 1) {
         val size = apps.value.size
         if (size == 0) {
-            pendingSteps++
+            pendingSteps += step
             return
         }
-        selectedIndex.value = (selectedIndex.value + 1) % size
+        selectedIndex.value = (selectedIndex.value + step).mod(size)
         prolongSignal.tryEmit(Unit)
         stepSignal.tryEmit(Unit)
     }
@@ -375,7 +377,7 @@ class CarFunctionPanelOverlayService : Service() {
             prolongSignal.tryEmit(Unit)
             if (stepMode && !calibrate.value) {
                 val current = items.indexOfFirst { it.packageName == visibleApp }
-                selectedIndex.value = (current + 1 + pendingSteps) % items.size
+                selectedIndex.value = (current + 1 + pendingSteps).mod(items.size)
                 isStepModeActive = true
                 stepSignal.tryEmit(Unit)
             }
@@ -418,6 +420,11 @@ class CarFunctionPanelOverlayService : Service() {
                         val rulerCenterLabel = stringResource(R.string.panel_calibrate_center)
                         LaunchedEffect(states) {
                             if (fns.isNotEmpty()) prolongSignal.tryEmit(Unit)
+                        }
+                        if (stepMode && !isCalibrating && selected in appItems.indices) {
+                            LaunchedEffect(Unit) {
+                                OverlayWheel.collect(KeyBindAction.APP_PANEL, isClosing, ::advanceSelection)
+                            }
                         }
 
                         val alpha = remember { Animatable(0f) }

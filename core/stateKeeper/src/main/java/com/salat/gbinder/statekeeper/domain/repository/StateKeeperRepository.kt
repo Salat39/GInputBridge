@@ -14,10 +14,12 @@ interface StateKeeperRepository {
     val launcherManagerState: StateFlow<LauncherManagerState>
     val handleMediaSessionState: StateFlow<HandleMediaSessionState>
     val canAccessibility: StateFlow<Boolean>
+    val appEnabled: StateFlow<Boolean>
 
     fun setLauncherManagerState(state: LauncherManagerState)
     fun setHandleMediaSessionState(state: HandleMediaSessionState)
     fun setCanAccessibility(value: Boolean)
+    fun setAppEnabled(value: Boolean)
 
     val logChannel: SharedFlow<Pair<String, Boolean>>
     fun sendLog(msg: String, isDeep: Boolean)

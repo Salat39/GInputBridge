@@ -38,7 +38,9 @@ internal data class MainScreenState(
     val adbTerminalWarning: Boolean = true,
     val advancedSettingsExpanded: Boolean = false,
     val appPanelStepDelay: Int = APP_PANEL_STEP_DELAY_DEFAULT_MS,
-    val fnPanelHideDelay: Int = FN_PANEL_HIDE_DELAY_DEFAULT_MS
+    val fnPanelHideDelay: Int = FN_PANEL_HIDE_DELAY_DEFAULT_MS,
+    val altWheelVolume: Boolean = false,
+    val wheelCancelVolume: Boolean = false
 ) {
     fun updateFrom(row: List<Any?>): MainScreenState {
         return copy(
@@ -74,7 +76,9 @@ internal data class MainScreenState(
             adbTerminalWarning = row[29] as Boolean,
             advancedSettingsExpanded = row[30] as Boolean,
             appPanelStepDelay = row[31] as Int,
-            fnPanelHideDelay = row[32] as Int
+            fnPanelHideDelay = row[32] as Int,
+            altWheelVolume = row[33] as Boolean,
+            wheelCancelVolume = row[34] as Boolean
         )
     }
 
@@ -111,7 +115,9 @@ internal data class MainScreenState(
         adbTerminalWarning,
         advancedSettingsExpanded,
         appPanelStepDelay,
-        fnPanelHideDelay
+        fnPanelHideDelay,
+        altWheelVolume,
+        wheelCancelVolume
     )
 
     companion object {

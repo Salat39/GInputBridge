@@ -15,8 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val PACKAGE_NAME = "com.salat.gbinder"
-private const val TOGGLE_LAUNCHER_BROADCAST =
-    "am broadcast -a $PACKAGE_NAME.TOGGLE_LAUNCHER -n $PACKAGE_NAME/.BackgroundTaskReceiver"
+private const val OPEN_LAUNCHER_COMMAND = "am start -n $PACKAGE_NAME/.AppLauncher"
 private const val UI_TIMEOUT_MS = 10_000L
 private const val POLL_INTERVAL_MS = 250L
 
@@ -65,10 +64,6 @@ private fun MacrobenchmarkScope.warmUpProcess() {
 
 private fun MacrobenchmarkScope.overlay(): BySelector = By.pkg(packageName)
 
-private fun MacrobenchmarkScope.toggleLauncher() {
-    device.executeShellCommand(TOGGLE_LAUNCHER_BROADCAST)
-}
-
 private fun MacrobenchmarkScope.isOverlayWindowShown(): Boolean =
     OVERLAY_WINDOW.containsMatchIn(device.executeShellCommand("dumpsys window windows"))
 
@@ -82,14 +77,14 @@ private fun MacrobenchmarkScope.waitOverlayWindow(shown: Boolean): Boolean {
 }
 
 private fun MacrobenchmarkScope.openLauncherOverlay() {
-    toggleLauncher()
+    device.executeShellCommand(OPEN_LAUNCHER_COMMAND)
     check(waitOverlayWindow(shown = true)) { "Launcher overlay window did not appear" }
     device.wait(Until.hasObject(overlay().desc("close")), UI_TIMEOUT_MS)
 }
 
 private fun MacrobenchmarkScope.closeLauncherOverlay() {
     val closeButton = device.findObject(overlay().desc("close"))
-    if (closeButton != null) closeButton.click() else toggleLauncher()
+    if (closeButton != null) closeButton.click() else device.pressBack()
     check(waitOverlayWindow(shown = false)) { "Launcher overlay window did not close" }
 }
 

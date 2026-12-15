@@ -46,7 +46,9 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.salat.gbinder.car.data.CarPropertyValue
 import com.salat.gbinder.components.ComposeWindowLifecycleOwner
+import com.salat.gbinder.components.OverlayWheel
 import com.salat.gbinder.components.toPxInt
+import com.salat.gbinder.entity.KeyBindAction
 import com.salat.gbinder.entity.SegmentTogglerItem
 import com.salat.gbinder.statekeeper.domain.repository.StateKeeperRepository
 import com.salat.gbinder.ui.OverlaySegmentToggler
@@ -162,6 +164,14 @@ class LampModeOverlayService : Service() {
         setupLampModeOverlay()
     }
 
+    private fun advanceSelection(step: Int) {
+        val (modes, current) = stateKeeper.lampModeInOverlay.value ?: return
+        val index = modes.indexOf(current).coerceAtLeast(0)
+        val next = modes[(index + step).mod(modes.size)]
+        stateKeeper.setLampModeInOverlay(modes to next)
+        stateKeeper.setLampMode(next)
+    }
+
     private fun setupLampModeOverlay() {
         // 1. Calculate margin in pixels (10 dp → px)
         val marginPx = TypedValue.applyDimension(
@@ -249,6 +259,11 @@ class LampModeOverlayService : Service() {
                     )
 
                     lampState?.let { (modes, current) ->
+                        if (modes.size > 1) {
+                            LaunchedEffect(Unit) {
+                                OverlayWheel.collect(KeyBindAction.CAROUSEL_LAMP, isClosing, ::advanceSelection)
+                            }
+                        }
 
                         var list by remember {
                             mutableStateOf<List<SegmentTogglerItem>>(emptyList())

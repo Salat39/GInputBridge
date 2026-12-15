@@ -42,6 +42,8 @@ object GeneralPrefs {
     val ADB_HELPER_PORT = intPreferencesKey("ADB_HELPER_PORT")
     val ADB_DIM_AUTO_STOP = booleanPreferencesKey("ADB_DIM_AUTO_STOP")
     val ALT_MUTE = booleanPreferencesKey("ALT_MUTE")
+    val ALT_WHEEL_VOLUME = booleanPreferencesKey("ALT_WHEEL_VOLUME")
+    val WHEEL_CANCEL_VOLUME = booleanPreferencesKey("WHEEL_CANCEL_VOLUME")
     val ALT_MENU = booleanPreferencesKey("ALT_MENU")
     val ALT_LONG_TIME = intPreferencesKey("ALT_LONG_TIME")
     val APP_PANEL_STEP_DELAY = intPreferencesKey("APP_PANEL_STEP_DELAY")
@@ -106,6 +108,8 @@ object GeneralPrefs {
             ADB_HELPER_PORT,
             ADB_DIM_AUTO_STOP,
             ALT_MUTE,
+            ALT_WHEEL_VOLUME,
+            WHEEL_CANCEL_VOLUME,
             ALT_MENU,
             ALT_LONG_TIME,
             APP_PANEL_STEP_DELAY,

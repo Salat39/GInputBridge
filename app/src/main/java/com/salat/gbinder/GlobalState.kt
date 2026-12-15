@@ -20,6 +20,7 @@ object GlobalState {
     val requestCarFunctionFlow = MutableSharedFlow<String>()
     val requestFnPanelFlow = MutableSharedFlow<Unit>()
     val tempDisableMediaControlFlow = MutableSharedFlow<Int>()
+    val wheelVolumeBlockedUntil = MutableStateFlow(0L)
     val screenMode = MutableSharedFlow<Unit>()
     val gsplitActive = MutableStateFlow(false)
 

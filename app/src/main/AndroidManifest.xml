@@ -205,6 +205,7 @@
                 <action android:name="com.salat.gbinder.SMART_ENABLE_MEDIA_CONTROL" />
                 <action android:name="com.salat.gbinder.DISABLE_MEDIA_CONTROL" />
                 <action android:name="com.salat.gbinder.TEMPORARY_DISABLE_MEDIA_CONTROL" />
+                <action android:name="com.salat.gbinder.SET_WHEEL_VOLUME_CONTROL" />
                 <action android:name="com.salat.gbinder.REQUEST_PLAYBACK_INFO" />
                 <action android:name="com.salat.gbinder.PHONE_CALL" />
                 <action android:name="com.salat.gbinder.ANSWER_CALL" />

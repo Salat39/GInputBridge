@@ -88,7 +88,7 @@ class CarRepositoryImpl(
             // General sensor listener
             if (id in sensorListenList && sensorListenList[id]?.first != value) {
                 sensorListenList[id] = value to (sensorListenList[id]?.second ?: -1f)
-                sendSensorEventChanged(id, value)
+                if (stateKeeper.appEnabled.value) sendSensorEventChanged(id, value)
 
                 stateKeeper.sendLog(
                     "[CAR] Sensor Event Changed id=$id value=$value",
@@ -108,7 +108,7 @@ class CarRepositoryImpl(
 
             if (id in sensorListenList && sensorListenList[id]?.second != value) {
                 sensorListenList[id] = (sensorListenList[id]?.first ?: -1) to value
-                sendSensorValueChanged(id, value)
+                if (stateKeeper.appEnabled.value) sendSensorValueChanged(id, value)
 
                 stateKeeper.sendLog(
                     "[CAR] Sensor Value Changed id=$id value=$value",
@@ -131,7 +131,7 @@ class CarRepositoryImpl(
             _functionChangedFlow.tryEmit(CarFunctionChange(id, area))
 
             val key = "${id}_$area"
-            if (functionListenList.contains(key)) {
+            if (stateKeeper.appEnabled.value && functionListenList.contains(key)) {
                 sendPropertyValueChanged(id, area, value)
                 sendPropertyFloatChanged(id, area, value)
             }
@@ -155,7 +155,7 @@ class CarRepositoryImpl(
             _functionChangedFlow.tryEmit(CarFunctionChange(id, area))
 
             val key = "${id}_$area"
-            if (functionListenList.contains(key)) {
+            if (stateKeeper.appEnabled.value && functionListenList.contains(key)) {
                 sendPropertyValueChanged(id, area, value)
                 sendPropertyIntChanged(id, area, value)
             }

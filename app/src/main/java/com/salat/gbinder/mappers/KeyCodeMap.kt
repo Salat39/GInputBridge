@@ -1,7 +1,14 @@
 package com.salat.gbinder.mappers
 
 import android.content.Context
+import com.geely.lib.oneosapi.input.KeyCode
 import com.salat.gbinder.R
+
+fun Context.resolveShortClickLabel(code: Int?, compact: Boolean = false): String = when (code) {
+    KeyCode.KEYCODE_R_VOLUME_UP, KeyCode.KEYCODE_R_VOLUME_DOWN ->
+        getString(if (compact) R.string.kbd_pattern_wheel_scroll2 else R.string.kbd_pattern_wheel_scroll)
+    else -> getString(if (compact) R.string.kbd_pattern_short2 else R.string.kbd_pattern_short)
+}
 
 fun Context.resolveKeyCodeLabel(code: Int): String = when (code) {
     119 -> getString(R.string.key_label_star)

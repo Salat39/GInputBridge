@@ -32,10 +32,10 @@
     <string name="grant_notification_access">For proper operation, grant the app \"notification access\"</string>
     <string name="accessibility_features">Accessibility features</string>
     <string name="settings">Settings</string>
-    <string name="binder_active">Key listener is active</string>
-    <string name="binder_disabled">Key listener is disabled</string>
+    <string name="binder_active">Service is active</string>
+    <string name="binder_disabled">Service is disabled</string>
     <string name="enable">Enable</string>
-    <string name="key_binder_sync">Keystroke listener</string>
+    <string name="key_binder_sync">App operation: buttons, media, driving modes, API, and background features</string>
     <string name="refresh_rate">Refresh rate</string>
 
     <string name="media_source">Media source</string>
@@ -81,7 +81,7 @@
 
     <string name="show_documentation">Show API</string>
     <string name="api_documentation_title">API</string>
-    <string name="api_documentation_subtitle">Broadcast intents for MacroDroid and other automation apps</string>
+    <string name="api_documentation_subtitle">Broadcast intents for MacroDroid and other automation apps. Requires the main switch to be enabled</string>
     <string name="detect_multi_long">Detect multi-long</string>
     <string name="multi_long_trigger">If other buttons are held during a long press event, a multi-long event is triggered instead of a regular long press</string>
     <string name="suppression_mode">Suppression mode</string>
@@ -116,10 +116,12 @@
     <string name="kbd_pattern_long">Long press</string>
     <string name="kbd_pattern_multi">Multi-long</string>
     <string name="kbd_pattern_short">Short click</string>
+    <string name="kbd_pattern_wheel_scroll">Wheel scroll</string>
     <string name="kbd_pattern_double2">Double click</string>
     <string name="kbd_pattern_long2">Long press</string>
     <string name="kbd_pattern_multi2">Multi-long</string>
     <string name="kbd_pattern_short2">Short click</string>
+    <string name="kbd_pattern_wheel_scroll2">Scroll</string>
     <string name="kbd_edit_title">Edit</string>
     <string name="kbd_edit_subtitle">Choose what you want to change</string>
     <string name="kbd_edit_keys_title">Trigger buttons</string>
@@ -636,6 +638,10 @@
     <string name="alternative_menu_detection">Alternative Menu detection</string>
     <string name="alternative_menu_detection_desc">If long presses on the Menu button are not detected, try enabling the alternative press detection method for this button</string>
     <string name="alternative_mute_detection">Alternative Mute detection</string>
+    <string name="alternative_wheel_volume">Detect wheel scrolling</string>
+    <string name="alternative_wheel_volume_desc">Assign actions to scrolling the steering wheel volume roller up and down</string>
+    <string name="wheel_cancel_volume">Keep volume unchanged on trigger</string>
+    <string name="wheel_cancel_volume_desc">Volume stays unchanged when an action is assigned to that direction</string>
     <string name="alternative_mute_detection_desc">If long presses on the Mute button are not detected, try enabling the alternative press detection method for this button</string>
     <string name="return_to_previous_app">Return to previous app</string>
     <string name="return_to_previous_app_desc">Expands the previously opened application (if it was not closed)</string>
@@ -884,6 +890,21 @@ In response, the action com.salat.gbinder.ADB_COMMAND_RESULT is received<br>
 <strong>Additional2</strong>: exitCode = command exit code, 0 = success, -1 = ADB not connected or transport error, -2 = timeout<br>
 <strong>Additional3</strong>: output = command output
 ]]></string>
+    <string name="api_text13"><![CDATA[<strong>Steering Wheel Volume Control</strong>
+<br>
+<br>
+Temporarily disable volume control on the steering wheel roller. Assigned actions and the center console lever keep working:
+<br>
+In MacroDroid: Actions -> Send Intent
+<br>
+<strong>Target</strong>: Broadcast<br>
+<strong>Action:</strong> com.salat.gbinder.SET_WHEEL_VOLUME_CONTROL<br>
+<strong>Package</strong>: com.salat.gbinder<br><br>
+<strong>Additional1:</strong> enabled=[0|1] -> 0 disables volume control, 1 restores it immediately<br>
+<strong>Additional2:</strong> duration -> disable time in seconds, default 60 (optional)<br><br>
+Sending enabled = 0 again restarts the timer
+]]></string>
+
     <string name="apply">Apply</string>
     <string name="geely_launcher_empty_grid">Press + to add</string>
     <string name="geely_launcher_add_apps">Launcher apps</string>

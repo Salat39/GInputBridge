@@ -3,6 +3,7 @@ package com.salat.gbinder
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import com.salat.gbinder.coroutines.IoCoroutineScope
 import com.salat.gbinder.entity.CarFunction
 import com.salat.gbinder.entity.ToggleMediaControl
@@ -32,11 +33,20 @@ class BackgroundTaskReceiver() : BroadcastReceiver() {
     companion object {
         private const val BASE_PATH = "com.salat.gbinder"
         private const val DEFAULT_VISIBLE_PKG_TIMEOUT_SEC = 45
+        private const val DEFAULT_WHEEL_VOLUME_DURATION_SEC = 60
         private var visiblePkgTimeoutJob: Job? = null
+        private val ALWAYS_ALLOWED_ACTIONS = setOf(
+            "$BASE_PATH.ACTIVE",
+            "$BASE_PATH.SET_VISIBLE_PACKAGE",
+            "$BASE_PATH.LISTEN_PROPERTY_CHANGES",
+            "$BASE_PATH.LISTEN_SENSOR_CHANGES",
+            "com.salat.gsplit.INIT_SPLIT"
+        )
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         Timber.d("[BackgroundTaskReceiver] ${intent.action} received")
+        if (!stataKeeper.appEnabled.value && intent.action !in ALWAYS_ALLOWED_ACTIONS) return
 
         when (intent.action) {
             "$BASE_PATH.ACTIVE" -> stataKeeper.toggleDataSync()
@@ -74,6 +84,23 @@ class BackgroundTaskReceiver() : BroadcastReceiver() {
                     if (duration != 0) {
                         GlobalState.tempDisableMediaControlFlow.emit(duration)
                     }
+                }
+            }
+
+            "$BASE_PATH.SET_WHEEL_VOLUME_CONTROL" -> {
+                val enabled = if (intent.hasExtra("enabled")) intent.getSafeInt("enabled") else -1
+                GlobalState.wheelVolumeBlockedUntil.value = when (enabled) {
+                    0 -> {
+                        val duration = if (intent.hasExtra("duration")) {
+                            intent.getSafeInt("duration")
+                        } else {
+                            DEFAULT_WHEEL_VOLUME_DURATION_SEC
+                        }
+                        if (duration <= 0) return
+                        SystemClock.elapsedRealtime() + duration * 1000L
+                    }
+                    1 -> 0L
+                    else -> return
                 }
             }
 

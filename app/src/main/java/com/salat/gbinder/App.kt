@@ -56,10 +56,12 @@ import com.salat.gbinder.car.domain.repository.CarRepository
 import com.salat.gbinder.coil.IconRefFetcher
 import com.salat.gbinder.coil.IconRefKeyer
 import com.salat.gbinder.components.KaraokeFocusController
+import com.salat.gbinder.components.OverlayWheel
 import com.salat.gbinder.components.generateFileId
 import com.salat.gbinder.components.inMainToast
 import com.salat.gbinder.components.isNotificationServiceEnabled
 import com.salat.gbinder.components.launchDynamicRetry
+import com.salat.gbinder.components.observeWheelVolume
 import com.salat.gbinder.coroutines.AppCoroutineScope
 import com.salat.gbinder.datastore.DataStoreRepository
 import com.salat.gbinder.datastore.GeneralPrefs
@@ -188,6 +190,7 @@ class App : Application(), ImageLoaderFactory {
         )
 
         private const val RESTORE_DRIVE_MODE_TIMEOUT = 9_000L
+        private const val DEFERRED_ACTION_WINDOW_MS = 300_000L
 
         private const val OPEN_APP_TO_SEND_PLAY_PAUSE = 3000L
         private const val PLAYER_COMPAT_ACTION_DELAY = 600L
@@ -297,8 +300,7 @@ class App : Application(), ImageLoaderFactory {
         null
 
     // Prefs
-    @Volatile
-    private var enableTracking = false
+    private val isAppEnabled get() = stateKeeper.appEnabled.value
     private var debugMode = false
     private var fullBroadcast = false
     @Volatile
@@ -334,6 +336,8 @@ class App : Application(), ImageLoaderFactory {
     private var altMute = false
     @Volatile
     private var altMenu = false
+    @Volatile
+    private var altWheelVolume = false
     @Volatile
     private var altLongPressTime = ADDITIONAL_KEYS_MIN_LONG_PRESS_TIME
     @Volatile
@@ -470,7 +474,12 @@ class App : Application(), ImageLoaderFactory {
         super.onCreate()
         timberInit()
         activitiesTracker()
-        runBlocking { ensureCarModel() }
+        runBlocking {
+            stateKeeper.setAppEnabled(
+                dataStore.getValueFlow(GeneralPrefs.DATA_SYNC_ENABLED).first() ?: false
+            )
+            ensureCarModel()
+        }
 
         carFunctions = CarFunctionController(
             context = this,
@@ -523,6 +532,7 @@ class App : Application(), ImageLoaderFactory {
             initVisibleAppCollector() // Accessibility event bridge
             handleToggleLauncher()
             handleToggleDataSync()
+            handleAppEnabledChanges()
             handleAdbActions()
             initAccessibilityRestartWatchdog()
             // initPermissionsWatchdog()
@@ -653,11 +663,48 @@ class App : Application(), ImageLoaderFactory {
     // Keys
     // -----------------------------------
 
+    private data class WheelInputMode(val handleKeys: Boolean, val cancelBound: Boolean)
+
     private val inputListener = object : KeyInputManager.BaseInputListener() {
         private val keyStates = ConcurrentHashMap<Int, KeyState>()
+        private val overlayWheelPresses = ConcurrentHashMap.newKeySet<Int>()
+
+        fun onWheelPress(code: Int, cancelBound: Boolean): Boolean {
+            overlayWheelPresses.remove(code)
+            if (GlobalState.keyBindingMode.value) return true
+            if (!isAppEnabled) return false
+            val handleWheel = altWheelVolume && !suppressionMode
+            if (handleWheel && OverlayWheel.onPress { action -> overlayStep(code, action) }) {
+                overlayWheelPresses.add(code)
+                return true
+            }
+            if (GlobalState.wheelVolumeBlockedUntil.value > SystemClock.elapsedRealtime()) return true
+            if (!cancelBound || !handleWheel) return false
+            return wheelBindAction(code) != null
+        }
+
+        private fun wheelBindAction(code: Int): KeyBindAction? {
+            return keyBinds[keyBindStorage.getBindName(KeyBindPattern.ShortClick(code))]?.action
+        }
+
+        private fun overlayStep(code: Int, overlayAction: KeyBindAction): Int {
+            val isUpForward = wheelBindAction(KeyCode.KEYCODE_R_VOLUME_UP) == overlayAction &&
+                    wheelBindAction(KeyCode.KEYCODE_R_VOLUME_DOWN) != overlayAction
+            val forwardCode = if (isUpForward) KeyCode.KEYCODE_R_VOLUME_UP else KeyCode.KEYCODE_R_VOLUME_DOWN
+            return if (code == forwardCode) 1 else -1
+        }
+
+        fun onWheelVolume(code: Int, event: Int) {
+            if (!isAppEnabled || !altWheelVolume) return
+            debugDeepLog("[HardKey] code=$code event=$event")
+            if (trackKeyEvents) handleKeyCode(code, event, 0)
+            if (event == KeyCodeEvent.ACTION_UP && !overlayWheelPresses.remove(code)) {
+                handleShortClick(code, 0, "")
+            }
+        }
 
         override fun onKeyCodeEvent(keyCode: Int, event: Int, softKeyFunction: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
             debugDeepLog("HARDW onKeyCodeEvent $keyCode")
             if (isAdditionalKey(keyCode)) return
 
@@ -800,7 +847,7 @@ class App : Application(), ImageLoaderFactory {
         }
 
         override fun onShortClick(keyCode: Int, softKeyFunction: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
             debugDeepLog("HARDW onShortClick $keyCode")
             // hardware short
             if (customShortPressEnabled || isAdditionalKey(keyCode)) return
@@ -808,7 +855,7 @@ class App : Application(), ImageLoaderFactory {
         }
 
         override fun onDoubleClick(keyCode: Int, softKeyFunction: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
             debugDeepLog("HARDW onDoubleClick $keyCode")
             // hardware double
             if (isAdditionalKey(keyCode)) return
@@ -816,7 +863,7 @@ class App : Application(), ImageLoaderFactory {
         }
 
         override fun onLongPressTriggered(keyCode: Int, softKeyFunction: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
             debugDeepLog("HARDW onLongPressTriggered $keyCode")
             if (isAdditionalKey(keyCode)) return
 
@@ -840,14 +887,14 @@ class App : Application(), ImageLoaderFactory {
         }
 
         override fun onHoldingPressStarted(keyCode: Int, softKeyFunction: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
             debugDeepLog("HARDW onHoldingPressStarted $keyCode")
             if (isAdditionalKey(keyCode)) return
             handleHoldStart(keyCode, softKeyFunction)
         }
 
         override fun onHoldingPressStopped(keyCode: Int, softKeyFunction: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
             debugDeepLog("HARDW onHoldingPressStopped $keyCode")
             if (isAdditionalKey(keyCode)) return
             handleHoldStop(keyCode, softKeyFunction)
@@ -868,7 +915,7 @@ class App : Application(), ImageLoaderFactory {
 
         // Accept key events from other sources and route them into the common pipeline.
         fun onExternalKeyPressed(keyCode: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
 
             if (customShortPressEnabled) handlePress(keyCode)
 
@@ -877,7 +924,7 @@ class App : Application(), ImageLoaderFactory {
 
         // Accept key events from other sources and route them into the common pipeline.
         fun onExternalKeyReleased(keyCode: Int) {
-            if (!enableTracking) return
+            if (!isAppEnabled) return
 
             if (customShortPressEnabled) handleRelease(keyCode, 0)
 
@@ -918,11 +965,6 @@ class App : Application(), ImageLoaderFactory {
         launch {
             dataStore.getValueFlow(GeneralPrefs.DEEP_LOGS).collect {
                 deepLogs = it ?: false
-            }
-        }
-        launch {
-            dataStore.getValueFlow(GeneralPrefs.DATA_SYNC_ENABLED).collect {
-                enableTracking = it ?: false
             }
         }
         launch {
@@ -1012,7 +1054,7 @@ class App : Application(), ImageLoaderFactory {
             dataStore.getValueFlow(GeneralPrefs.LEGACY_SOURCE_MANAGEMENT).collect {
                 sourceManagement = it ?: false
 
-                if (isOnlineBootSwitch()) {
+                if (isAppEnabled && isOnlineBootSwitch()) {
                     resetIfOtherAudioSource()
                 }
             }
@@ -1021,7 +1063,7 @@ class App : Application(), ImageLoaderFactory {
             dataStore.getValueFlow(GeneralPrefs.RADIO_BT_CONTROL).collect {
                 val newValue = it ?: true
                 radioBtControl = newValue
-                karaokeFocus.setEnabled(newValue)
+                syncKaraokeFocusEnabled()
             }
         }
         launch {
@@ -1095,6 +1137,34 @@ class App : Application(), ImageLoaderFactory {
             dataStore.getValueFlow(GeneralPrefs.ALT_MENU).collect { enabled ->
                 altMenu = enabled ?: true
             }
+        }
+        launch {
+            GlobalState.wheelVolumeBlockedUntil.collectLatest { deadline ->
+                if (deadline == 0L) return@collectLatest
+                delay(deadline - SystemClock.elapsedRealtime())
+                GlobalState.wheelVolumeBlockedUntil.compareAndSet(deadline, 0L)
+            }
+        }
+        launch(Dispatchers.IO) {
+            combine(
+                stateKeeper.appEnabled,
+                dataStore.getValueFlow(GeneralPrefs.ALT_WHEEL_VOLUME, false),
+                dataStore.getValueFlow(GeneralPrefs.WHEEL_CANCEL_VOLUME, false),
+                GlobalState.wheelVolumeBlockedUntil
+            ) { enabled, volume, cancel, deadline ->
+                if (enabled && (volume || deadline > SystemClock.elapsedRealtime())) {
+                    WheelInputMode(volume, volume && cancel)
+                } else null
+            }
+                .distinctUntilChanged()
+                .collectLatest { mode ->
+                    if (mode == null) return@collectLatest
+                    observeWheelVolume(
+                        onActive = { altWheelVolume = it && mode.handleKeys },
+                        onKey = inputListener::onWheelVolume,
+                        cancelVolumeOnPress = { inputListener.onWheelPress(it, mode.cancelBound) }
+                    )
+                }
         }
         launch {
             dataStore.getValueFlow(GeneralPrefs.ALT_LONG_TIME).collect { time ->
@@ -1508,8 +1578,10 @@ class App : Application(), ImageLoaderFactory {
     }
 
     private fun CoroutineScope.initMediaSessionsStateCollector() = launch {
-        stateKeeper.handleMediaSessionState.collect { state ->
-            if (state.isMediaControlEnabled || state.isDataTranslatorEnabled) {
+        combine(stateKeeper.handleMediaSessionState, stateKeeper.appEnabled) { state, enabled ->
+            enabled && (state.isMediaControlEnabled || state.isDataTranslatorEnabled)
+        }.collect { shouldHandleSessions ->
+            if (shouldHandleSessions) {
 
                 if (mediaPlayStateJob?.isActive != true) {
                     mediaPlayStateJob = launch {
@@ -1684,7 +1756,7 @@ class App : Application(), ImageLoaderFactory {
         customShortPressEnabled = dataStore.getValueFlow(GeneralPrefs.CUSTOM_SHORT_CLICK_ENABLED).first() ?: true
         sourceManagement = dataStore.getValueFlow(GeneralPrefs.LEGACY_SOURCE_MANAGEMENT).first() ?: false
         radioBtControl = dataStore.getValueFlow(GeneralPrefs.RADIO_BT_CONTROL).first() ?: true
-        karaokeFocus.setEnabled(radioBtControl)
+        syncKaraokeFocusEnabled()
         altMute = dataStore.getValueFlow(GeneralPrefs.ALT_MUTE).first() ?: true
         altMenu = dataStore.getValueFlow(GeneralPrefs.ALT_MENU).first() ?: true
     }
@@ -1867,7 +1939,7 @@ class App : Application(), ImageLoaderFactory {
                         lastKnownStableAudioSource = source
                         val sourceKey = source.asString()
                         karaokeFocus.onSourceChanged(source.isKaraokeControl, sourceKey)
-                        sendAudioSourceChanged(sourceKey)
+                        announceAudioSource()
                         debugLog("AUDIO SOURCE CHANGED: $sourceKey")
                     }
                 }
@@ -1880,8 +1952,10 @@ class App : Application(), ImageLoaderFactory {
             lastKnownStableAudioSource = source
             val sourceKey = source?.asString() ?: "UNKNOWN"
             karaokeFocus.onServiceReady(source.isKaraokeControl, sourceKey)
-            sendAudioSourceChanged(sourceKey)
-            if (switchOnline && isOnlineBootSwitch()) resetIfOtherAudioSource()
+            announceAudioSource()
+            if (switchOnline) runWhenAppEnabled(DeferredAction.BOOT_ONLINE_SWITCH) { inWindow ->
+                if (inWindow && isOnlineBootSwitch()) resetIfOtherAudioSource()
+            }
             debugDeepLog("[MediaCenterManager] ready generation=$generation")
             true
         } catch (e: Exception) {
@@ -1956,7 +2030,7 @@ class App : Application(), ImageLoaderFactory {
             additionalInputManager = Input.create(this@App)
             val callback = object : IKeyCallback {
                 override fun onKeyPressed(code: Int): Boolean {
-                    if (!enableTracking) return true
+                    if (!isAppEnabled) return true
                     debugDeepLog("HARDW[A] onKeyPressed $code")
                     if (!isAdditionalKey(code)) return true
                     inputListener.onExternalKeyPressed(code)
@@ -1964,7 +2038,7 @@ class App : Application(), ImageLoaderFactory {
                 }
 
                 override fun onKeyReleased(code: Int): Boolean {
-                    if (!enableTracking) return true
+                    if (!isAppEnabled) return true
                     debugDeepLog("HARDW[A] onKeyReleased $code")
                     if (!isAdditionalKey(code)) return true
                     inputListener.onExternalKeyReleased(code)
@@ -1980,7 +2054,9 @@ class App : Application(), ImageLoaderFactory {
     }
 
     private fun isAdditionalKey(keyCode: Int) =
-        (altMenu && keyCode == KeyCode.KEYCODE_R_MENU) || (altMute && keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE)
+        (altMenu && keyCode == KeyCode.KEYCODE_R_MENU) ||
+                (altMute && keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE) ||
+                (altWheelVolume && (keyCode == KeyCode.KEYCODE_R_VOLUME_UP || keyCode == KeyCode.KEYCODE_R_VOLUME_DOWN))
 
     // -----------------------------------
     // Drive mode
@@ -1995,6 +2071,16 @@ class App : Application(), ImageLoaderFactory {
     // Single time task
     private var changeDriveModeJob: Job? = null
     private fun rememberDriveModeChanged() {
+        if (rememberDriveMode) {
+            runWhenAppEnabled(DeferredAction.DRIVE_MODE_RESTORE) { inWindow ->
+                if (inWindow || ignitionDriving()) launchDriveModeMemoryTask(canRestore = inWindow)
+            }
+        } else {
+            launchDriveModeMemoryTask()
+        }
+    }
+
+    private fun launchDriveModeMemoryTask(canRestore: Boolean = true) {
         val prev = changeDriveModeJob
         changeDriveModeJob = appScope.launch {
             // Make sure previous run is fully stopped before we start side effects
@@ -2010,7 +2096,7 @@ class App : Application(), ImageLoaderFactory {
                         dataStore.getValueFlow(GeneralPrefs.REMEMBERED_DRIVE_MODE).first() ?: -1
 
                     // save to pref current DM or restore saved
-                    if (rememberedDM == -1 || rememberedDM == 0) {
+                    if (!canRestore || rememberedDM == -1 || rememberedDM == 0) {
                         // save to pref current DM
                         var saved = false
                         while (!saved) {
@@ -2018,7 +2104,7 @@ class App : Application(), ImageLoaderFactory {
                                 carManager.getIntProperty(CarPropertyKey.DM_FUNC_DRIVE_MODE_SELECT)
 
                             if (currentDM != -1 && currentDM != 0) {
-                                if (rememberDriveMode) {
+                                if (rememberDriveMode && isAppEnabled) {
                                     dataStore.saveValue(
                                         GeneralPrefs.REMEMBERED_DRIVE_MODE,
                                         currentDM
@@ -2053,7 +2139,7 @@ class App : Application(), ImageLoaderFactory {
                                 if (currentDM != recoveryDM) {
                                     // Little stable pause
                                     delay(100L)
-                                    if (rememberDriveMode) {
+                                    if (rememberDriveMode && isAppEnabled) {
                                         // guard: disable notif before switching
                                         startupNotifGateJob?.cancel()
                                         canNotify = false
@@ -2137,7 +2223,7 @@ class App : Application(), ImageLoaderFactory {
                 )
 
                 // Optional headrest notification
-                if (canNotify && !isDefaultDM && runtimeTimer.hasElapsed(SILENT_START)) {
+                if (canNotify && isAppEnabled && !isDefaultDM && runtimeTimer.hasElapsed(SILENT_START)) {
                     canNotifLog("DMChanged", "play notif")
 
                     playHeadrestNotification(driveMode = new)
@@ -2172,7 +2258,7 @@ class App : Application(), ImageLoaderFactory {
                 }
 
                 // Only after restoration confirmed
-                if (!rememberDriveMode || !lastDriveModeRestored) return@collect
+                if (!isAppEnabled || !rememberDriveMode || !lastDriveModeRestored) return@collect
 
                 val rememberedMode =
                     dataStore.getValueFlow(GeneralPrefs.REMEMBERED_DRIVE_MODE).first() ?: 0
@@ -2275,6 +2361,42 @@ class App : Application(), ImageLoaderFactory {
         }
     }
 
+    private fun CoroutineScope.handleAppEnabledChanges() = launch {
+        dataStore.getValueFlow(GeneralPrefs.DATA_SYNC_ENABLED).collect { applyAppEnabled(it ?: false) }
+    }
+
+    private enum class DeferredAction { BOOT_ONLINE_SWITCH, DRIVE_MODE_RESTORE, AUDIO_SOURCE_ANNOUNCE }
+
+    private val deferredActions = mutableMapOf<DeferredAction, () -> Unit>()
+
+    private fun runWhenAppEnabled(action: DeferredAction, block: (inWindow: Boolean) -> Unit) {
+        val requestedAt = SystemClock.elapsedRealtime()
+        val runNow = synchronized(deferredActions) {
+            val enabled = isAppEnabled
+            if (!enabled) deferredActions[action] = {
+                block(SystemClock.elapsedRealtime() - requestedAt < DEFERRED_ACTION_WINDOW_MS)
+            }
+            enabled
+        }
+        if (runNow) block(true)
+    }
+
+    private fun applyAppEnabled(enabled: Boolean) {
+        val pendingActions = synchronized(deferredActions) {
+            if (isAppEnabled == enabled) return
+            stateKeeper.setAppEnabled(enabled)
+            if (enabled) deferredActions.values.toList().also { deferredActions.clear() } else emptyList()
+        }
+        if (!enabled) GlobalState.wheelVolumeBlockedUntil.value = 0L
+        pendingActions.forEach { action -> runCatching { action() }.onFailure { Timber.e(it) } }
+        syncKaraokeFocusEnabled()
+        debugLog("[APP] enabled=$enabled")
+    }
+
+    private fun syncKaraokeFocusEnabled() = synchronized(karaokeFocus) {
+        karaokeFocus.setEnabled(radioBtControl && isAppEnabled)
+    }
+
     private fun CoroutineScope.handleAdbActions() = launch {
         launch {
             stateKeeper.adbCommandFlow.collect { command ->
@@ -2303,7 +2425,9 @@ class App : Application(), ImageLoaderFactory {
                 ) { needClear, connected -> needClear && connected }
                     .distinctUntilChanged()
                     .collectLatest { shouldClear ->
-                        if (shouldClear) clearDimActivity()
+                        if (!shouldClear) return@collectLatest
+                        stateKeeper.appEnabled.first { it }
+                        clearDimActivity()
                     }
             } else null
         }
@@ -3755,6 +3879,10 @@ class App : Application(), ImageLoaderFactory {
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
     }
 
+    private fun announceAudioSource() = runWhenAppEnabled(DeferredAction.AUDIO_SOURCE_ANNOUNCE) {
+        sendAudioSourceChanged(lastKnownStableAudioSource?.asString() ?: "UNKNOWN")
+    }
+
     private fun sendAudioSourceChanged(source: String) = appScope.launch(Dispatchers.IO) {
         val intent = Intent().apply {
             action = "$BASE_PATH.AUDIO_SOURCE_CHANGED"
@@ -4088,7 +4216,7 @@ class App : Application(), ImageLoaderFactory {
         override fun widgetListDisplay(isVisible: Boolean) {
             try {
                 whWidgetIsVisible = isVisible
-                if (hideMediaWidget && whWidgetIsVisible && whCurrentHomePage == 0) {
+                if (hideMediaWidget && isAppEnabled && whWidgetIsVisible && whCurrentHomePage == 0) {
                     mLauncherManager?.toggleWidget()
                 }
             } catch (e: Exception) {
@@ -4101,7 +4229,7 @@ class App : Application(), ImageLoaderFactory {
         override fun onPageSwitch(currentPage: Int) {
             try {
                 whCurrentHomePage = currentPage
-                if (hideMediaWidget && whWidgetIsVisible && whCurrentHomePage == 0) {
+                if (hideMediaWidget && isAppEnabled && whWidgetIsVisible && whCurrentHomePage == 0) {
                     mLauncherManager?.toggleWidget()
                 }
             } catch (e: Exception) {
@@ -4281,6 +4409,7 @@ class App : Application(), ImageLoaderFactory {
         if (!adbIsEnabled) return@launch
         if (adb.connectionState.value !is AdbConnectionState.Connected) return@launch
         delay(300)
+        if (!isAppEnabled) return@launch
         runCatching { adb.allowActivateVpnAppOp(packageName) }
             .onSuccess {
                 Timber.d("[ADB] allowActivateVpnAppOp %s: %s", packageName, it)

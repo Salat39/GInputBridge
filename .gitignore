@@ -5,4 +5,5 @@
 local.properties
 *.bat
 !README.md
+!bump_build.bat
 .*

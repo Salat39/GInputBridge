@@ -120,6 +120,7 @@ import com.salat.gbinder.features.launcher.BACKUP_DIVIDER
 import com.salat.gbinder.features.launcher.backupIconsToString
 import com.salat.gbinder.features.launcher.restoreIconsFromString
 import com.salat.gbinder.mappers.resolveKeyCodeLabel
+import com.salat.gbinder.mappers.resolveShortClickLabel
 import com.salat.gbinder.mappers.toAllDisplay
 import com.salat.gbinder.mappers.toDisplayAdbState
 import com.salat.gbinder.mappers.toDisplayIcon
@@ -848,9 +849,49 @@ class MainActivity : ComponentActivity() {
                     step = 10
                 )
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
+
+        RenderSwitcher(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            title = stringResource(R.string.alternative_wheel_volume),
+            subtitle = stringResource(R.string.alternative_wheel_volume_desc),
+            value = mainScreenState.altWheelVolume,
+            groupDivider = false,
+            onChange = { enable ->
+                updateMainScreenState(mainScreenState.copy(altWheelVolume = enable))
+                scope.launch(Dispatchers.IO) {
+                    dataStore.saveValue(GeneralPrefs.ALT_WHEEL_VOLUME, enable)
+                }
+            }
+        )
+
+        AnimatedVisibility(
+            visible = mainScreenState.altWheelVolume,
+            enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(300)),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(300))
+        ) {
+            Column {
+                Spacer(Modifier.height(16.dp))
+
+                RenderSwitcher(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    title = stringResource(R.string.wheel_cancel_volume),
+                    subtitle = stringResource(R.string.wheel_cancel_volume_desc),
+                    value = mainScreenState.wheelCancelVolume,
+                    groupDivider = false,
+                    onChange = { enable ->
+                        updateMainScreenState(mainScreenState.copy(wheelCancelVolume = enable))
+                        scope.launch(Dispatchers.IO) {
+                            dataStore.saveValue(GeneralPrefs.WHEEL_CANCEL_VOLUME, enable)
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
         RenderGroupDivider()
         Spacer(Modifier.height(24.dp))
 
@@ -2524,11 +2565,12 @@ class MainActivity : ComponentActivity() {
         val apps = keyBindStorage.parseBinds(json)
 
         return apps.map { (bindName, action) ->
+            val keyCodes = extractInts(bindName)
             DisplayKeyBind(
                 bindName = bindName,
-                keyNames = extractInts(bindName).map { context.resolveKeyCodeLabel(it) },
+                keyNames = keyCodes.map { context.resolveKeyCodeLabel(it) },
                 action = action.action.toDisplayKeyAction(),
-                type = bindName.toBindType(context),
+                type = bindName.toBindType(context, keyCodes.singleOrNull()),
                 app = resolveBindApp(action.action, action.value),
                 appCarouselSummaries = resolveBindAppCarousel(action.action, action.value),
                 link = resolveBindLink(action.action, action.value),
@@ -2542,9 +2584,9 @@ class MainActivity : ComponentActivity() {
         }.filter { it.keyNames.isNotEmpty() }
     }
 
-    private fun String.toBindType(context: Context): String {
+    private fun String.toBindType(context: Context, keyCode: Int?): String {
         return when {
-            startsWith("sc") -> context.getString(R.string.kbd_pattern_short2)
+            startsWith("sc") -> context.resolveShortClickLabel(keyCode, compact = true)
             startsWith("ml") -> ""
             startsWith("lp") -> context.getString(R.string.kbd_pattern_long2)
             startsWith("dc") -> context.getString(R.string.kbd_pattern_double2)
@@ -2812,6 +2854,8 @@ private object MainScreenSettingsRow {
         NoBackupPrefs.ADVANCED_SETTINGS_EXPANDED,
         GeneralPrefs.APP_PANEL_STEP_DELAY,
         GeneralPrefs.FN_PANEL_HIDE_DELAY,
+        GeneralPrefs.ALT_WHEEL_VOLUME,
+        GeneralPrefs.WHEEL_CANCEL_VOLUME,
     )
 
     val defaults: List<Any?> = MainScreenState.Default.toSettingsRow()

@@ -50,6 +50,7 @@ private val documentationSections = listOf(
     R.string.api_text,
     R.string.api_text2,
     R.string.api_text3,
+    R.string.api_text13,
     R.string.api_text4,
     R.string.api_text5,
     R.string.api_text6,

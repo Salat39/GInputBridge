@@ -19,7 +19,7 @@ android {
 //        applicationId = "com.ecarx.hardkeytest"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1786
+        versionCode = 1792
         versionName = "4.6.3"
 
         setProperty("archivesBaseName", "$versionName[$versionCode]GInputBridge")
@@ -28,6 +28,7 @@ android {
     }
 
     buildFeatures {
+        aidl = true
         buildConfig = true
     }
 
