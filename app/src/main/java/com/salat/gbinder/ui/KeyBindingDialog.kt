@@ -134,6 +134,7 @@ import com.salat.gbinder.util.SystemAppsLightRepository
 import com.salat.gbinder.util.rememberIsLandscape
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -3751,10 +3752,16 @@ fun KeyBindingDialog(
         ClimateSettingsDialog(
             uiScaleState = uiScaleState,
             dataStore = dataStore,
-            onSelected = {
-                setCarFunction(CarFunction.CLIMATE_MENU) {
-                    showClimateSettingsDialog = false
-                }
+            onConfirm = { settings ->
+                setCarFunction(
+                    function = CarFunction.CLIMATE_MENU,
+                    before = {
+                        dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP, settings.tempStep)
+                        dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, settings.tempVolume)
+                        dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_SEATS, settings.seats)
+                    },
+                    onSet = { showClimateSettingsDialog = false },
+                )
             },
             onDismiss = { showClimateSettingsDialog = false },
         )
@@ -3971,79 +3978,86 @@ private fun CarFunctionChoiceDialog(
     }
 }
 
+private data class ClimateSettings(
+    val tempStep: Float,
+    val tempVolume: Boolean,
+    val seats: Boolean,
+)
+
 @Composable
 private fun ClimateSettingsDialog(
     uiScaleState: Float?,
     dataStore: DataStoreRepository,
-    onSelected: () -> Unit,
+    onConfirm: (ClimateSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val seats by dataStore
-        .getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_SEATS, false)
-        .collectAsState(initial = false)
-    val tempVolume by dataStore
-        .getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, false)
-        .collectAsState(initial = false)
-    val selectedStep by dataStore
-        .getValueFlow(
-            GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
-            CarFunction.DEFAULT_CLIMATE_TEMP_STEP,
+    var draft by remember(dataStore) { mutableStateOf<ClimateSettings?>(null) }
+    LaunchedEffect(dataStore) {
+        draft = ClimateSettings(
+            tempStep = dataStore.getValueFlow(
+                GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
+                CarFunction.DEFAULT_CLIMATE_TEMP_STEP,
+            ).first(),
+            tempVolume = dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, false).first(),
+            seats = dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_SEATS, false).first(),
         )
-        .collectAsState(initial = CarFunction.DEFAULT_CLIMATE_TEMP_STEP)
-
-    fun saveAndClose(block: suspend () -> Unit) {
-        scope.launch(Dispatchers.IO) {
-            block()
-            withContext(Dispatchers.Main) { onSelected() }
-        }
     }
+    val settings = draft ?: return
 
     BaseDialog(uiScaleState = uiScaleState, maxWidth = 420, onDismiss = onDismiss) {
-        Column(Modifier.padding(top = 22.dp, bottom = 18.dp)) {
-            CarFunctionChoiceSection(
-                title = stringResource(R.string.car_fn_default_temp_step_title),
-                options = listOf("0.5°", "1.0°"),
-                selectedIndex = if (selectedStep >= 1.0f) 1 else 0,
-                onSelect = { index ->
-                    saveAndClose {
-                        dataStore.saveValue(
-                            GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
-                            CarFunction.CLIMATE_TEMP_STEPS[index],
-                        )
-                    }
-                },
+        Column {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 22.dp, bottom = 26.dp)
+            ) {
+                CarFunctionChoiceSection(
+                    title = stringResource(R.string.car_fn_default_temp_step_title),
+                    options = listOf("0.5°", "1.0°"),
+                    selectedIndex = if (settings.tempStep >= 1.0f) 1 else 0,
+                    onSelect = { index ->
+                        draft = settings.copy(tempStep = CarFunction.CLIMATE_TEMP_STEPS[index])
+                    },
+                )
+                Spacer(Modifier.height(26.dp))
+                CarFunctionChoiceSection(
+                    title = stringResource(R.string.car_fn_climate_temp_control_title),
+                    options = listOf(
+                        stringResource(R.string.car_fn_climate_temp_control_arrows),
+                        stringResource(R.string.car_fn_climate_temp_control_volume),
+                    ),
+                    selectedIndex = if (settings.tempVolume) 1 else 0,
+                    onSelect = { index -> draft = settings.copy(tempVolume = index == 1) },
+                )
+                Spacer(Modifier.height(26.dp))
+                CarFunctionChoiceSection(
+                    title = stringResource(R.string.car_fn_climate_menu_mode_title),
+                    options = listOf(
+                        stringResource(R.string.car_fn_climate_menu_mode_ac),
+                        stringResource(R.string.car_fn_climate_menu_mode_seats),
+                    ),
+                    selectedIndex = if (settings.seats) 1 else 0,
+                    onSelect = { index -> draft = settings.copy(seats = index == 1) },
+                )
+            }
+
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(.1f))
             )
-            Spacer(Modifier.height(51.dp))
-            CarFunctionChoiceSection(
-                title = stringResource(R.string.car_fn_climate_temp_control_title),
-                options = listOf(
-                    stringResource(R.string.car_fn_climate_temp_control_arrows),
-                    stringResource(R.string.car_fn_climate_temp_control_volume),
-                ),
-                selectedIndex = if (tempVolume) 1 else 0,
-                onSelect = { index ->
-                    saveAndClose {
-                        dataStore.saveValue(
-                            GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME,
-                            index == 1,
-                        )
-                    }
-                },
-            )
-            Spacer(Modifier.height(51.dp))
-            CarFunctionChoiceSection(
-                title = stringResource(R.string.car_fn_climate_menu_mode_title),
-                options = listOf(
-                    stringResource(R.string.car_fn_climate_menu_mode_ac),
-                    stringResource(R.string.car_fn_climate_menu_mode_seats),
-                ),
-                selectedIndex = if (seats) 1 else 0,
-                onSelect = { index ->
-                    saveAndClose {
-                        dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_SEATS, index == 1)
-                    }
-                },
+            Text(
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .padding(vertical = 8.dp, horizontal = 12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onConfirm(settings) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                text = stringResource(R.string.apply).uppercase(),
+                style = AppTheme.typography.dialogButton,
+                color = AppTheme.colors.contentAccent
             )
         }
     }
