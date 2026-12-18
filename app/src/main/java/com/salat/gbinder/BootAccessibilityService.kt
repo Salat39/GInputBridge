@@ -2,9 +2,12 @@ package com.salat.gbinder
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.os.Build
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.salat.gbinder.features.launcher.YANDEX_NAVI_PACKAGE
 import com.salat.gbinder.repository.AccessibilityRepository
 import com.salat.gbinder.repository.LogRepository
 import com.salat.gbinder.statekeeper.domain.entity.AccessibilityServiceSignal
@@ -20,6 +23,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
+
+private val navigatorMicrophoneIds = listOf(
+    "$YANDEX_NAVI_PACKAGE:id/guidance_open_voice_search",
+    "$YANDEX_NAVI_PACKAGE:id/navi_service_open_voice_search"
+)
 
 @AndroidEntryPoint
 class BootAccessibilityService : AccessibilityService() {
@@ -53,6 +61,8 @@ class BootAccessibilityService : AccessibilityService() {
                     AccessibilityServiceSignal.GoHome -> goHome()
 
                     AccessibilityServiceSignal.GoBack -> goBack()
+
+                    AccessibilityServiceSignal.ActivateNavigatorAlice -> activateNavigatorAlice()
                 }
             }
         }
@@ -137,6 +147,45 @@ class BootAccessibilityService : AccessibilityService() {
     // Performs system-wide "Back" action
     private suspend fun goBack() = withContext(Dispatchers.Main) {
         runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
+    }
+
+    private fun activateNavigatorAlice() {
+        runCatching {
+            val snapshot = windows
+            try {
+                for (window in snapshot) {
+                    if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                    val root = window.root ?: continue
+                    try {
+                        if (root.packageName == YANDEX_NAVI_PACKAGE && clickNavigatorMicrophone(root)) return
+                    } finally {
+                        root.recycleIfNeeded()
+                    }
+                }
+            } finally {
+                snapshot.forEach { it.recycle() }
+            }
+        }.onFailure { Timber.w(it) }
+    }
+
+    private fun clickNavigatorMicrophone(root: AccessibilityNodeInfo): Boolean {
+        for (id in navigatorMicrophoneIds) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(id)
+            try {
+                val button = nodes.firstOrNull {
+                    it.packageName == YANDEX_NAVI_PACKAGE && it.isVisibleToUser && it.isEnabled && it.isClickable
+                } ?: continue
+                return button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } finally {
+                nodes.forEach { it.recycleIfNeeded() }
+            }
+        }
+        return false
+    }
+
+    @Suppress("DEPRECATION")
+    private fun AccessibilityNodeInfo.recycleIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) recycle()
     }
 
     private fun configureAccessibilityService() {

@@ -501,6 +501,7 @@ class CarFunctionController(
         levelExpireJob?.cancel()
         levelExpireJob = null
         session.set(PadSession.LevelCycle(function, includeOff = includeOff))
+        setClimateWheelVolumeActive(false)
         levelExpireJob = scope.launch {
             delay(LEVEL_LOCK_SEC * 1000L)
             val current = session.get()

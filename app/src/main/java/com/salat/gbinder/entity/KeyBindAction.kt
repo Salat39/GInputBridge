@@ -26,4 +26,5 @@ enum class KeyBindAction {
     CAR_FUNCTION,
     CAR_FUNCTION_PANEL,
     APP_PANEL,
+    YANDEX_NAVI_ALICE,
 }

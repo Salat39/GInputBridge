@@ -32,9 +32,11 @@ val OVERLAY_RESTRICTED_PKGS by lazy {
     )
 }
 
+internal const val YANDEX_NAVI_PACKAGE = "ru.yandex.yandexnavi"
+
 val NAVI_PKGS by lazy {
     setOf(
-        "ru.yandex.yandexnavi",
+        YANDEX_NAVI_PACKAGE,
         "ru.yandex.yandexmaps",
         "ru.yandex.yandexnavi.auto",
         "ru.dublgis.dgismobile",

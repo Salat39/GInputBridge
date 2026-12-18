@@ -26,4 +26,5 @@ enum class DisplayKeyAction {
     NAVIGATE_TO_PAST_APP,
     CAR_FUNCTION_PANEL,
     APP_PANEL,
+    YANDEX_NAVI_ALICE,
 }

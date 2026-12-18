@@ -611,6 +611,17 @@ internal fun RenderKeyBinds(
                             )
                         }
 
+                        DisplayKeyAction.YANDEX_NAVI_ALICE -> Row(
+                            modifier = actionAreaModifier,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kbd_navi_alice_title),
+                                style = AppTheme.typography.cardFormatTitle,
+                                color = AppTheme.colors.contentPrimary
+                            )
+                        }
+
                         DisplayKeyAction.NIGHT_MODE -> Row(
                             modifier = actionAreaModifier,
                             verticalAlignment = Alignment.CenterVertically

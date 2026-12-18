@@ -121,6 +121,7 @@ import com.salat.gbinder.entity.PanelBindSettings
 import com.salat.gbinder.features.carFunctions.CarFunctionPanelOverlayService
 import com.salat.gbinder.features.carFunctions.FnPanelSettings
 import com.salat.gbinder.features.launcher.NAVI_PKGS
+import com.salat.gbinder.features.launcher.YANDEX_NAVI_PACKAGE
 import com.salat.gbinder.startOverlay
 import com.salat.gbinder.stopOverlay
 import com.salat.gbinder.mappers.resolveKeyCodeLabel
@@ -186,6 +187,7 @@ private enum class KeyBindingDialogActions {
     RECENTS,
     ANDROID_BACK,
     ANDROID_HOME,
+    YANDEX_NAVI_ALICE,
     NIGHT_MODE,
     NAVIGATE_TO_PAST_APP
 }
@@ -282,6 +284,9 @@ fun KeyBindingDialog(
             add(KeyBindingDialogActions.ANDROID_BACK)
             add(KeyBindingDialogActions.ANDROID_HOME)
             add(KeyBindingDialogActions.NIGHT_MODE)
+            if (systemApps.isPackageInstalled(YANDEX_NAVI_PACKAGE)) {
+                add(KeyBindingDialogActions.YANDEX_NAVI_ALICE)
+            }
         }
     }
     val carFunctions = remember(carModel) { CarFunction.availableFor(carModel) }
@@ -572,6 +577,7 @@ fun KeyBindingDialog(
             KeyBindAction.RECENTS,
             KeyBindAction.ANDROID_BACK,
             KeyBindAction.ANDROID_HOME,
+            KeyBindAction.YANDEX_NAVI_ALICE,
             KeyBindAction.NIGHT_MODE,
             KeyBindAction.NAVIGATE_TO_PAST_APP,
             KeyBindAction.FULLSCREEN_TO_SPLIT -> {
@@ -1204,6 +1210,15 @@ fun KeyBindingDialog(
                                         onDismiss()
                                     }
 
+                                    KeyBindingDialogActions.YANDEX_NAVI_ALICE -> scope.launch(Dispatchers.IO) {
+                                        val pattern = bind?.bind ?: return@launch
+                                        keyBindStorage.saveBinds(
+                                            keyBindStorage.getBindName(pattern),
+                                            KeyBindConfig(action = KeyBindAction.YANDEX_NAVI_ALICE, value = "")
+                                        )
+                                        onDismiss()
+                                    }
+
                                     KeyBindingDialogActions.NIGHT_MODE -> scope.launch(Dispatchers.IO) {
                                         val name = bind?.bind
                                             ?.let { keyBindStorage.getBindName(it) }
@@ -1280,6 +1295,8 @@ fun KeyBindingDialog(
 
                                     KeyBindingDialogActions.ANDROID_HOME -> stringResource(R.string.home)
 
+                                    KeyBindingDialogActions.YANDEX_NAVI_ALICE -> stringResource(R.string.kbd_navi_alice_title)
+
                                     KeyBindingDialogActions.NIGHT_MODE -> stringResource(R.string.night_mode)
 
                                     KeyBindingDialogActions.NAVIGATE_TO_PAST_APP -> stringResource(R.string.return_to_previous_app)
@@ -1325,6 +1342,8 @@ fun KeyBindingDialog(
                                     KeyBindingDialogActions.ANDROID_BACK -> stringResource(R.string.back_action_simulation)
 
                                     KeyBindingDialogActions.ANDROID_HOME -> stringResource(R.string.home_action_simulation)
+
+                                    KeyBindingDialogActions.YANDEX_NAVI_ALICE -> stringResource(R.string.kbd_navi_alice_desc)
 
                                     KeyBindingDialogActions.NIGHT_MODE -> stringResource(R.string.night_mode_desc)
 

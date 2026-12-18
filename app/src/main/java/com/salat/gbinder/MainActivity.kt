@@ -2759,6 +2759,7 @@ class MainActivity : ComponentActivity() {
         KeyBindAction.RECENTS -> DisplayKeyAction.RECENTS
         KeyBindAction.ANDROID_BACK -> DisplayKeyAction.ANDROID_BACK
         KeyBindAction.ANDROID_HOME -> DisplayKeyAction.ANDROID_HOME
+        KeyBindAction.YANDEX_NAVI_ALICE -> DisplayKeyAction.YANDEX_NAVI_ALICE
         KeyBindAction.NIGHT_MODE -> DisplayKeyAction.NIGHT_MODE
         KeyBindAction.NAVIGATE_TO_PAST_APP -> DisplayKeyAction.NAVIGATE_TO_PAST_APP
         KeyBindAction.CAR_FUNCTION -> DisplayKeyAction.CAR_FUNCTION

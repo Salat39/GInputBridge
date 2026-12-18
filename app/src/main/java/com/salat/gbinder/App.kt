@@ -92,6 +92,7 @@ import com.salat.gbinder.features.launcher.LauncherEntryActivity
 import com.salat.gbinder.features.launcher.LauncherIconPrewarmer
 import com.salat.gbinder.features.launcher.NAVI_PKGS
 import com.salat.gbinder.features.launcher.OVERLAY_RESTRICTED_PKGS
+import com.salat.gbinder.features.launcher.YANDEX_NAVI_PACKAGE
 import com.salat.gbinder.logs.ExecTraceTree
 import com.salat.gbinder.mappers.asAppSource
 import com.salat.gbinder.mappers.asAudioSource
@@ -684,7 +685,7 @@ class App : Application(), ImageLoaderFactory {
                 overlayWheelPresses.add(code)
                 return true
             }
-            if (GlobalState.climateWheelVolumeActive.value) return true
+            if (handleWheel && GlobalState.climateWheelVolumeActive.value) return true
             if (GlobalState.wheelVolumeBlockedUntil.value > SystemClock.elapsedRealtime()) return true
             if (!cancelBound || !handleWheel) return false
             return wheelBindAction(code) != null
@@ -706,10 +707,7 @@ class App : Application(), ImageLoaderFactory {
             debugDeepLog("[HardKey] code=$code event=$event")
             if (trackKeyEvents) handleKeyCode(code, event, 0)
             if (event == KeyCodeEvent.ACTION_UP && !overlayWheelPresses.remove(code)) {
-                appScope.launch {
-                    if (carFunctions.handleWheelVolumeKey(code)) return@launch
-                    handleShortClick(code, 0, "")
-                }
+                handleShortClick(code, 0, "")
             }
         }
 
@@ -2483,6 +2481,10 @@ class App : Application(), ImageLoaderFactory {
             GlobalState.keyBindingFlow.emit(key)
             return@launch
         }
+        if ((keyCode == KeyCode.KEYCODE_R_VOLUME_UP || keyCode == KeyCode.KEYCODE_R_VOLUME_DOWN) &&
+            GlobalState.climateWheelVolumeActive.value &&
+            carFunctions.handleWheelVolumeKey(keyCode)
+        ) return@launch
         key.handleTrigger()
         val padEchoConsumed = key.triggerCarFunctionIfNeeded(keyCode)
         if (!padEchoConsumed && !carFunctions.handleMediaKey(keyCode)) {
@@ -2688,6 +2690,12 @@ class App : Application(), ImageLoaderFactory {
                     appScope.launch(Dispatchers.IO) { adb.pressHome() }
                 } else {
                     stateKeeper.sendAccessibilityServiceSignal(AccessibilityServiceSignal.GoHome)
+                }
+
+                KeyBindAction.YANDEX_NAVI_ALICE -> if (stateKeeper.canAccessibility.value) {
+                    stateKeeper.sendAccessibilityServiceSignal(AccessibilityServiceSignal.ActivateNavigatorAlice)
+                } else {
+                    appScope.launch { inMainToast(getString(R.string.accessibility_service_disabled)) }
                 }
 
                 KeyBindAction.NIGHT_MODE -> {
@@ -3009,7 +3017,7 @@ class App : Application(), ImageLoaderFactory {
     private fun splitNaviMediaPackages(): Pair<String, String> {
         val navi = lastVisibleNavi
             .takeIf { it.isNotEmpty() && it in NAVI_PKGS }
-            ?: "ru.yandex.yandexnavi"
+            ?: YANDEX_NAVI_PACKAGE
         val media = naviMediaSwitchMediaTarget().ifEmpty { YAM_PACKAGE }
         return navi to media
     }
