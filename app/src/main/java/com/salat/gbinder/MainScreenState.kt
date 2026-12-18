@@ -40,7 +40,7 @@ internal data class MainScreenState(
     val appPanelStepDelay: Int = APP_PANEL_STEP_DELAY_DEFAULT_MS,
     val fnPanelHideDelay: Int = FN_PANEL_HIDE_DELAY_DEFAULT_MS,
     val altWheelVolume: Boolean = false,
-    val wheelCancelVolume: Boolean = false
+    val wheelCancelVolume: Boolean = true
 ) {
     fun updateFrom(row: List<Any?>): MainScreenState {
         return copy(

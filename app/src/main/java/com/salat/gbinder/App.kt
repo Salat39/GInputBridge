@@ -274,6 +274,8 @@ class App : Application(), ImageLoaderFactory {
     @Volatile
     private var climateSeats = false
     @Volatile
+    private var climateTempVolume = false
+    @Volatile
     private var seatMemoryStock = false
 
     private val runtimeTimer = SimpleTimer()
@@ -503,6 +505,10 @@ class App : Application(), ImageLoaderFactory {
             },
             climateTempStep = { climateTempStep },
             climateSeats = { climateSeats },
+            climateTempVolume = { climateTempVolume },
+            setClimateWheelVolumeActive = { active ->
+                GlobalState.climateWheelVolumeActive.value = active
+            },
             seatMemoryStock = { seatMemoryStock },
             isIgnitionDriving = { ignitionDriving() },
         )
@@ -678,6 +684,7 @@ class App : Application(), ImageLoaderFactory {
                 overlayWheelPresses.add(code)
                 return true
             }
+            if (GlobalState.climateWheelVolumeActive.value) return true
             if (GlobalState.wheelVolumeBlockedUntil.value > SystemClock.elapsedRealtime()) return true
             if (!cancelBound || !handleWheel) return false
             return wheelBindAction(code) != null
@@ -699,7 +706,10 @@ class App : Application(), ImageLoaderFactory {
             debugDeepLog("[HardKey] code=$code event=$event")
             if (trackKeyEvents) handleKeyCode(code, event, 0)
             if (event == KeyCodeEvent.ACTION_UP && !overlayWheelPresses.remove(code)) {
-                handleShortClick(code, 0, "")
+                appScope.launch {
+                    if (carFunctions.handleWheelVolumeKey(code)) return@launch
+                    handleShortClick(code, 0, "")
+                }
             }
         }
 
@@ -1149,11 +1159,15 @@ class App : Application(), ImageLoaderFactory {
             combine(
                 stateKeeper.appEnabled,
                 dataStore.getValueFlow(GeneralPrefs.ALT_WHEEL_VOLUME, false),
-                dataStore.getValueFlow(GeneralPrefs.WHEEL_CANCEL_VOLUME, false),
-                GlobalState.wheelVolumeBlockedUntil
-            ) { enabled, volume, cancel, deadline ->
-                if (enabled && (volume || deadline > SystemClock.elapsedRealtime())) {
-                    WheelInputMode(volume, volume && cancel)
+                dataStore.getValueFlow(GeneralPrefs.WHEEL_CANCEL_VOLUME, true),
+                GlobalState.wheelVolumeBlockedUntil,
+                GlobalState.climateWheelVolumeActive,
+            ) { enabled, volume, cancel, deadline, climateWheel ->
+                if (enabled && (volume || climateWheel || deadline > SystemClock.elapsedRealtime())) {
+                    WheelInputMode(
+                        handleKeys = volume || climateWheel,
+                        cancelBound = (volume && cancel) || climateWheel,
+                    )
                 } else null
             }
                 .distinctUntilChanged()
@@ -1162,7 +1176,7 @@ class App : Application(), ImageLoaderFactory {
                     observeWheelVolume(
                         onActive = { altWheelVolume = it && mode.handleKeys },
                         onKey = inputListener::onWheelVolume,
-                        cancelVolumeOnPress = { inputListener.onWheelPress(it, mode.cancelBound) }
+                        cancelVolumeOnPress = { inputListener.onWheelPress(it, mode.cancelBound) },
                     )
                 }
         }
@@ -1190,6 +1204,10 @@ class App : Application(), ImageLoaderFactory {
         launch {
             dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_SEATS, false)
                 .collect { climateSeats = it }
+        }
+        launch {
+            dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, false)
+                .collect { climateTempVolume = it }
         }
         launch {
             val defaultStock =
@@ -2387,7 +2405,10 @@ class App : Application(), ImageLoaderFactory {
             stateKeeper.setAppEnabled(enabled)
             if (enabled) deferredActions.values.toList().also { deferredActions.clear() } else emptyList()
         }
-        if (!enabled) GlobalState.wheelVolumeBlockedUntil.value = 0L
+        if (!enabled) {
+            GlobalState.wheelVolumeBlockedUntil.value = 0L
+            GlobalState.climateWheelVolumeActive.value = false
+        }
         pendingActions.forEach { action -> runCatching { action() }.onFailure { Timber.e(it) } }
         syncKaraokeFocusEnabled()
         debugLog("[APP] enabled=$enabled")

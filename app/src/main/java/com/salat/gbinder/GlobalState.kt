@@ -21,6 +21,7 @@ object GlobalState {
     val requestFnPanelFlow = MutableSharedFlow<Unit>()
     val tempDisableMediaControlFlow = MutableSharedFlow<Int>()
     val wheelVolumeBlockedUntil = MutableStateFlow(0L)
+    val climateWheelVolumeActive = MutableStateFlow(false)
     val screenMode = MutableSharedFlow<Unit>()
     val gsplitActive = MutableStateFlow(false)
 

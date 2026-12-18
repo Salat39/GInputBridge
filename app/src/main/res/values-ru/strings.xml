@@ -210,6 +210,9 @@
     <string name="car_fn_wipers_desc">Перевести дворники в сервисный режим и обратно</string>
     <string name="car_fn_default_level_title">Уровень по умолчанию</string>
     <string name="car_fn_default_temp_step_title">Шаг температуры</string>
+    <string name="car_fn_climate_temp_control_title">Кнопка на руле</string>
+    <string name="car_fn_climate_temp_control_arrows">Стрелки</string>
+    <string name="car_fn_climate_temp_control_volume">Колесико</string>
     <string name="car_fn_climate_menu_mode_title">Меню климата</string>
     <string name="car_fn_climate_menu_mode_ac">A/C</string>
     <string name="car_fn_climate_menu_mode_seats">Сиденья</string>

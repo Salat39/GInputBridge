@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.geely.lib.oneosapi.input.KeyCode
 import com.salat.gbinder.NightScreen
 import com.salat.gbinder.R
 import com.salat.gbinder.car.data.CarPropertyKey
@@ -43,6 +44,8 @@ class CarFunctionController(
     private val defaultHeatVentLevel: (CarFunction) -> Int = { CarFunction.DEFAULT_HEAT_VENT_LEVEL },
     private val climateTempStep: () -> Float = { CarFunction.DEFAULT_CLIMATE_TEMP_STEP },
     private val climateSeats: () -> Boolean = { false },
+    private val climateTempVolume: () -> Boolean = { false },
+    private val setClimateWheelVolumeActive: (Boolean) -> Unit = {},
     private val seatMemoryStock: () -> Boolean = { false },
     private val isIgnitionDriving: () -> Boolean = { true },
 ) {
@@ -121,6 +124,7 @@ class CarFunctionController(
                         true
                     }
                     KEY_PREV, KEY_NEXT -> {
+                        if (climateTempVolume()) return false
                         val up = keyCode == KEY_NEXT
                         if (current.fanMode) adjustFan(up) else adjustTemp(up)
                         lockMediaControl(LEVEL_LOCK_SEC, false)
@@ -130,6 +134,19 @@ class CarFunctionController(
                 }
             }
         }
+    }
+
+    suspend fun handleWheelVolumeKey(keyCode: Int): Boolean = mutex.withLock {
+        silentToasts = false
+        val current = session.get() as? PadSession.Climate ?: return false
+        if (!climateTempVolume() || !isClimateUiVisible()) return false
+        val up = when (keyCode) {
+            KeyCode.KEYCODE_R_VOLUME_UP -> true
+            KeyCode.KEYCODE_R_VOLUME_DOWN -> false
+            else -> return false
+        }
+        if (current.fanMode) adjustFan(up) else adjustTemp(up)
+        true
     }
 
     suspend fun trigger(
@@ -270,6 +287,7 @@ class CarFunctionController(
         levelExpireJob?.cancel()
         levelExpireJob = null
         session.set(PadSession.Climate(fanMode = false))
+        setClimateWheelVolumeActive(climateTempVolume())
         lockMediaControl(LEVEL_LOCK_SEC, true)
         toast(R.string.car_fn_toast_temperature)
     }
@@ -316,6 +334,7 @@ class CarFunctionController(
         if (current is PadSession.Climate) {
             session.compareAndSet(current, null)
         }
+        setClimateWheelVolumeActive(false)
         levelExpireJob?.cancel()
         levelExpireJob = null
         CarFunctionToast.hide()

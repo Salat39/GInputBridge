@@ -61,7 +61,7 @@ internal object OverlayWheel {
     }
 }
 
-private fun Context.cancelWheelStep(code: Int) {
+internal fun Context.cancelWheelVolumeKey(code: Int) {
     val cancel = Intent("com.geely.inputservice.KEY_CODE")
         .setPackage("com.geely.inputservice")
         .addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_RECEIVER_REGISTERED_ONLY)
@@ -102,7 +102,7 @@ private fun Context.hardKeyService() = callbackFlow<IBinder?> {
 internal suspend fun Context.observeWheelVolume(
     onActive: (Boolean) -> Unit,
     onKey: (Int, Int) -> Unit,
-    cancelVolumeOnPress: (Int) -> Boolean
+    cancelVolumeOnPress: (Int) -> Boolean,
 ) = coroutineScope {
     val listener = object : IHardKeyCallback.Stub() {
         override fun onKeyPressed(keyCode: Int) = forward(keyCode, KeyCodeEvent.ACTION_DOWN)
@@ -115,7 +115,9 @@ internal suspend fun Context.observeWheelVolume(
                 val started = SystemClock.uptimeMillis()
                 launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
                     delay(PRESS_DISPATCH_DELAY_MS.milliseconds)
-                    if (SystemClock.uptimeMillis() - started < WHEEL_STEP_MS) cancelWheelStep(code)
+                    if (SystemClock.uptimeMillis() - started < WHEEL_STEP_MS) {
+                        cancelWheelVolumeKey(code)
+                    }
                 }
             }
             onKey(code, event)

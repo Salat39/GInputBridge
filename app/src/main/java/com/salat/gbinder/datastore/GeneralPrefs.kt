@@ -58,6 +58,7 @@ object GeneralPrefs {
     val CAR_FN_DEFAULT_PASSENGER_VENT = intPreferencesKey("CAR_FN_DEFAULT_PASSENGER_VENT")
     val CAR_FN_CLIMATE_TEMP_STEP = floatPreferencesKey("CAR_FN_CLIMATE_TEMP_STEP")
     val CAR_FN_CLIMATE_SEATS = booleanPreferencesKey("CAR_FN_CLIMATE_SEATS")
+    val CAR_FN_CLIMATE_TEMP_VOLUME = booleanPreferencesKey("CAR_FN_CLIMATE_TEMP_VOLUME")
     val CAR_FN_SEAT_MEMORY_STOCK = booleanPreferencesKey("CAR_FN_SEAT_MEMORY_STOCK")
     val DETECTED_CAR_MODEL = stringPreferencesKey("DETECTED_CAR_MODEL")
 
@@ -124,6 +125,7 @@ object GeneralPrefs {
             CAR_FN_DEFAULT_PASSENGER_VENT,
             CAR_FN_CLIMATE_TEMP_STEP,
             CAR_FN_CLIMATE_SEATS,
+            CAR_FN_CLIMATE_TEMP_VOLUME,
             CAR_FN_SEAT_MEMORY_STOCK
         )
 

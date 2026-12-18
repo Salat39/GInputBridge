@@ -3963,6 +3963,9 @@ private fun ClimateSettingsDialog(
     val seats by dataStore
         .getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_SEATS, false)
         .collectAsState(initial = false)
+    val tempVolume by dataStore
+        .getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, false)
+        .collectAsState(initial = false)
     val selectedStep by dataStore
         .getValueFlow(
             GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
@@ -3988,6 +3991,23 @@ private fun ClimateSettingsDialog(
                         dataStore.saveValue(
                             GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
                             CarFunction.CLIMATE_TEMP_STEPS[index],
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.height(51.dp))
+            CarFunctionChoiceSection(
+                title = stringResource(R.string.car_fn_climate_temp_control_title),
+                options = listOf(
+                    stringResource(R.string.car_fn_climate_temp_control_arrows),
+                    stringResource(R.string.car_fn_climate_temp_control_volume),
+                ),
+                selectedIndex = if (tempVolume) 1 else 0,
+                onSelect = { index ->
+                    saveAndClose {
+                        dataStore.saveValue(
+                            GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME,
+                            index == 1,
                         )
                     }
                 },
