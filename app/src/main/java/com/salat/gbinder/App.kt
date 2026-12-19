@@ -734,7 +734,7 @@ class App : Application(), ImageLoaderFactory {
             }
         }
 
-        private fun handlePress(keyCode: Int) {
+        private fun handlePress(keyCode: Int, useAltTiming: Boolean = false) {
             // create or reset state
             val state = keyStates.getOrDefault(keyCode, KeyState())
             state.pressState = PressState.PRESSED
@@ -743,7 +743,7 @@ class App : Application(), ImageLoaderFactory {
 
             // schedule custom long if enabled
             if (customLongPressEnabled) {
-                val delayMs = if (isAdditionalKey(keyCode)) {
+                val delayMs = if (useAltTiming) {
                     maxOf(customLongPressTime, altLongPressTime.toLong())
                 } else {
                     customLongPressTime
@@ -767,11 +767,8 @@ class App : Application(), ImageLoaderFactory {
             val state = keyStates.getOrDefault(keyCode, KeyState())
             if (state.pressState == PressState.RELEASED) return
 
-            // if custom long already fired, swallow short
-            if (state.longPosted) return
-
-            // double-click logic
-            if (doubleClickEnabled) {
+            val isShortPress = !state.longPosted
+            if (isShortPress && doubleClickEnabled) {
                 if (state.doubleTimer != null && (state.doubleTimer as Job).isActive) {
                     // already in double click timer
                     keyStates[keyCode]?.pressState = PressState.RELEASED
@@ -799,8 +796,7 @@ class App : Application(), ImageLoaderFactory {
                 return
             }
 
-            // fallback short
-            handleShortClick(keyCode, softKeyFunction, "")
+            if (isShortPress) handleShortClick(keyCode, softKeyFunction, "")
 
             // Reset key state
             keyStates[keyCode]?.pressState = PressState.RELEASED
@@ -829,8 +825,6 @@ class App : Application(), ImageLoaderFactory {
                 if (multiLongPressEnabled) {
                     val pressedKeys = keyStates.filter { it.value.pressState == PressState.PRESSED }
 
-                    // If the combo includes MENU/MUTE, do not emit multi-long
-                    // until MENU/MUTE reaches its long threshold (min 820ms).
                     if (pressedKeys.shouldDelayMultiLongForAdditionalKeys()) return
 
                     // Reset pressed state
@@ -931,9 +925,9 @@ class App : Application(), ImageLoaderFactory {
         fun onExternalKeyPressed(keyCode: Int) {
             if (!isAppEnabled) return
 
-            val cancelMute = keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE &&
-                    !suppressionMode &&
-                    (GlobalState.keyBindingMode.value || wheelBindAction(keyCode) != null)
+            val canCancelMute = keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE && !suppressionMode
+            val hasShortMuteBind = canCancelMute && wheelBindAction(keyCode) != null
+            val cancelMute = canCancelMute && (hasShortMuteBind || GlobalState.keyBindingMode.value)
             if (!cancelMute && !isAdditionalKey(keyCode)) return
             if (cancelMute) {
                 val pressedAt = SystemClock.uptimeMillis()
@@ -945,7 +939,7 @@ class App : Application(), ImageLoaderFactory {
                     }
                 }
             }
-            if (customShortPressEnabled || cancelMute) handlePress(keyCode)
+            if (customShortPressEnabled || cancelMute) handlePress(keyCode, useAltTiming = !hasShortMuteBind)
 
             if (trackKeyEvents) handleKeyCode(keyCode, KeyCodeEvent.ACTION_DOWN, 0)
         }
@@ -957,15 +951,19 @@ class App : Application(), ImageLoaderFactory {
             if (keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE && interceptedMuteDownAt != 0L) {
                 val heldMs = SystemClock.uptimeMillis() - interceptedMuteDownAt
                 interceptedMuteDownAt = 0L
-                if (!customLongPressEnabled && heldMs >= altLongPressTime) {
+                if (!customLongPressEnabled && heldMs >= muteLongPressTimeOnRelease()) {
                     handleSyncLong(keyCode, 0)
                 } else {
+                    if (doubleClickEnabled) keyStates[keyCode]?.singleTimer?.cancel()
                     handleRelease(keyCode, 0)
                 }
             } else if (customShortPressEnabled) handleRelease(keyCode, 0)
 
             if (trackKeyEvents) handleKeyCode(keyCode, KeyCodeEvent.ACTION_UP, 0)
         }
+
+        private fun muteLongPressTimeOnRelease(): Long =
+            if (wheelBindAction(KeyCode.KEYCODE_R_VOLUME_MUTE) != null) customLongPressTime else altLongPressTime.toLong()
 
         // Guard to ensure multi-long combinations that include additional keys
         // are only emitted after the additional key reaches its minimum long threshold.
