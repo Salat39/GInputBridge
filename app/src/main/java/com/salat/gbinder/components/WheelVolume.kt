@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val INPUT_SERVICE_CANCEL = 2
-private const val PRESS_DISPATCH_DELAY_MS = 8L
+internal const val PRESS_DISPATCH_DELAY_MS = 8L
 private const val WHEEL_STEP_MS = 40L
 
 internal object OverlayWheel {

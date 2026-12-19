@@ -57,6 +57,8 @@ import com.salat.gbinder.coil.IconRefFetcher
 import com.salat.gbinder.coil.IconRefKeyer
 import com.salat.gbinder.components.KaraokeFocusController
 import com.salat.gbinder.components.OverlayWheel
+import com.salat.gbinder.components.PRESS_DISPATCH_DELAY_MS
+import com.salat.gbinder.components.cancelWheelVolumeKey
 import com.salat.gbinder.components.generateFileId
 import com.salat.gbinder.components.inMainToast
 import com.salat.gbinder.components.isNotificationServiceEnabled
@@ -123,6 +125,7 @@ import com.salat.gbinder.util.waitForCarouselAudioSourceToSettle
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -672,6 +675,9 @@ class App : Application(), ImageLoaderFactory {
 
     private data class WheelInputMode(val handleKeys: Boolean, val cancelBound: Boolean)
 
+    @Volatile
+    private var interceptedMuteDownAt = 0L
+
     private val inputListener = object : KeyInputManager.BaseInputListener() {
         private val keyStates = ConcurrentHashMap<Int, KeyState>()
         private val overlayWheelPresses = ConcurrentHashMap.newKeySet<Int>()
@@ -925,7 +931,21 @@ class App : Application(), ImageLoaderFactory {
         fun onExternalKeyPressed(keyCode: Int) {
             if (!isAppEnabled) return
 
-            if (customShortPressEnabled) handlePress(keyCode)
+            val cancelMute = keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE &&
+                    !suppressionMode &&
+                    (GlobalState.keyBindingMode.value || wheelBindAction(keyCode) != null)
+            if (!cancelMute && !isAdditionalKey(keyCode)) return
+            if (cancelMute) {
+                val pressedAt = SystemClock.uptimeMillis()
+                interceptedMuteDownAt = pressedAt
+                appScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                    delay(PRESS_DISPATCH_DELAY_MS.milliseconds)
+                    if (interceptedMuteDownAt == pressedAt && isAppEnabled && !suppressionMode) {
+                        cancelWheelVolumeKey(keyCode)
+                    }
+                }
+            }
+            if (customShortPressEnabled || cancelMute) handlePress(keyCode)
 
             if (trackKeyEvents) handleKeyCode(keyCode, KeyCodeEvent.ACTION_DOWN, 0)
         }
@@ -934,7 +954,15 @@ class App : Application(), ImageLoaderFactory {
         fun onExternalKeyReleased(keyCode: Int) {
             if (!isAppEnabled) return
 
-            if (customShortPressEnabled) handleRelease(keyCode, 0)
+            if (keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE && interceptedMuteDownAt != 0L) {
+                val heldMs = SystemClock.uptimeMillis() - interceptedMuteDownAt
+                interceptedMuteDownAt = 0L
+                if (!customLongPressEnabled && heldMs >= altLongPressTime) {
+                    handleSyncLong(keyCode, 0)
+                } else {
+                    handleRelease(keyCode, 0)
+                }
+            } else if (customShortPressEnabled) handleRelease(keyCode, 0)
 
             if (trackKeyEvents) handleKeyCode(keyCode, KeyCodeEvent.ACTION_UP, 0)
         }
@@ -1798,6 +1826,7 @@ class App : Application(), ImageLoaderFactory {
     }
 
     private fun cancelKeyInputManager() {
+        interceptedMuteDownAt = 0L
         // Destroy key binder
         try {
             unregisterKeyEventListener()
@@ -2048,7 +2077,6 @@ class App : Application(), ImageLoaderFactory {
                 override fun onKeyPressed(code: Int): Boolean {
                     if (!isAppEnabled) return true
                     debugDeepLog("HARDW[A] onKeyPressed $code")
-                    if (!isAdditionalKey(code)) return true
                     inputListener.onExternalKeyPressed(code)
                     return true
                 }
@@ -2071,7 +2099,7 @@ class App : Application(), ImageLoaderFactory {
 
     private fun isAdditionalKey(keyCode: Int) =
         (altMenu && keyCode == KeyCode.KEYCODE_R_MENU) ||
-                (altMute && keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE) ||
+                (keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE && (altMute || interceptedMuteDownAt != 0L)) ||
                 (altWheelVolume && (keyCode == KeyCode.KEYCODE_R_VOLUME_UP || keyCode == KeyCode.KEYCODE_R_VOLUME_DOWN))
 
     // -----------------------------------
@@ -2404,6 +2432,7 @@ class App : Application(), ImageLoaderFactory {
             if (enabled) deferredActions.values.toList().also { deferredActions.clear() } else emptyList()
         }
         if (!enabled) {
+            interceptedMuteDownAt = 0L
             GlobalState.wheelVolumeBlockedUntil.value = 0L
             GlobalState.climateWheelVolumeActive.value = false
         }
