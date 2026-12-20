@@ -1,7 +1,6 @@
 package com.salat.gbinder
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.saveable.listSaver
 
 // The default parameter values are defined here
 @Immutable
@@ -11,7 +10,7 @@ internal data class MainScreenState(
     val fullBroadcast: Boolean = true,
     val trackKeyEvents: Boolean = false,
     val enableCustomLongClick: Boolean = true,
-    val customLongClickTiming: Int = 800,
+    val customLongClickTiming: Int = CUSTOM_LONG_PRESS_DEFAULT_MS,
     val lockDoubleClick: Boolean = false,
     val doubleClickTime: Int = 300,
     val enabledCustomShortClick: Boolean = true,
@@ -40,7 +39,7 @@ internal data class MainScreenState(
     val appPanelStepDelay: Int = APP_PANEL_STEP_DELAY_DEFAULT_MS,
     val fnPanelHideDelay: Int = FN_PANEL_HIDE_DELAY_DEFAULT_MS,
     val altWheelVolume: Boolean = false,
-    val wheelCancelVolume: Boolean = true
+    val uiScale: Float = DEFAULT_UI_SCALE
 ) {
     fun updateFrom(row: List<Any?>): MainScreenState {
         return copy(
@@ -78,7 +77,7 @@ internal data class MainScreenState(
             appPanelStepDelay = row[31] as Int,
             fnPanelHideDelay = row[32] as Int,
             altWheelVolume = row[33] as Boolean,
-            wheelCancelVolume = row[34] as Boolean
+            uiScale = row[34] as Float
         )
     }
 
@@ -117,15 +116,10 @@ internal data class MainScreenState(
         appPanelStepDelay,
         fnPanelHideDelay,
         altWheelVolume,
-        wheelCancelVolume
+        uiScale
     )
 
     companion object {
         val Default = MainScreenState()
-
-        val saver = listSaver(
-            save = { it.toSettingsRow() },
-            restore = { values -> Default.updateFrom(values) }
-        )
     }
 }

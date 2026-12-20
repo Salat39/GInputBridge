@@ -112,6 +112,9 @@
     <string name="kbd_desc_select_action">Select the action you want to perform when triggered</string>
     <string name="kbd_desc_select_app">Select the application to launch</string>
     <string name="kbd_hint_press_buttons">Press buttons</string>
+    <string name="kbd_hint_volume_up">Scrolling up will no longer increase the volume.\nDelete the binding to restore volume control.</string>
+    <string name="kbd_hint_volume_down">Scrolling down will no longer decrease the volume.\nDelete the binding to restore volume control.</string>
+    <string name="kbd_hint_mute">The Mute button will no longer mute or unmute audio.\nDelete the binding to restore this function.</string>
     <string name="kbd_pattern_double">Double click</string>
     <string name="kbd_pattern_long">Long press</string>
     <string name="kbd_pattern_multi">Multi-long</string>
@@ -645,8 +648,6 @@
     <string name="alternative_mute_detection">Alternative Mute detection</string>
     <string name="alternative_wheel_volume">Detect wheel scrolling</string>
     <string name="alternative_wheel_volume_desc">Assign actions to scrolling the steering wheel volume roller up and down</string>
-    <string name="wheel_cancel_volume">Keep volume unchanged on trigger</string>
-    <string name="wheel_cancel_volume_desc">Volume stays unchanged when an action is assigned to that direction</string>
     <string name="alternative_mute_detection_desc">If long presses on the Mute button are not detected, try enabling the alternative press detection method for this button</string>
     <string name="return_to_previous_app">Return to previous app</string>
     <string name="return_to_previous_app_desc">Expands the previously opened application (if it was not closed)</string>

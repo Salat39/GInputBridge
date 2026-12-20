@@ -124,9 +124,11 @@ import com.salat.gbinder.features.launcher.NAVI_PKGS
 import com.salat.gbinder.features.launcher.YANDEX_NAVI_PACKAGE
 import com.salat.gbinder.startOverlay
 import com.salat.gbinder.stopOverlay
+import com.salat.gbinder.mappers.resolveKeyBindHint
 import com.salat.gbinder.mappers.resolveKeyCodeLabel
 import com.salat.gbinder.mappers.resolveShortClickLabel
 import com.salat.gbinder.mappers.toAllDisplay
+import com.salat.gbinder.mappers.usesVolumeWheel
 import com.salat.gbinder.ui.reordable.ReorderableItem
 import com.salat.gbinder.ui.reordable.rememberReorderableLazyListState
 import com.salat.gbinder.ui.theme.AppTheme
@@ -223,6 +225,7 @@ private data class PickedLink(
 @Composable
 fun KeyBindingDialog(
     uiScaleState: Float? = null,
+    wheelScrollEnabled: Boolean,
     systemApps: SystemAppsLightRepository,
     keyBindStorage: KeyBindStorageRepository,
     dataStore: DataStoreRepository,
@@ -677,6 +680,7 @@ fun KeyBindingDialog(
             when (step) {
                 KeyBindingDialogStep.EDIT_CHOOSE -> onDismiss()
                 KeyBindingDialogStep.SET_KEY_BIND -> if (editBind != null) {
+                    bind = editBind.pattern.toPickedKeyBind(context)
                     step = KeyBindingDialogStep.EDIT_CHOOSE
                 } else onDismiss()
 
@@ -951,6 +955,7 @@ fun KeyBindingDialog(
 
                 // Intercept key
                 ObserveAsEvents(GlobalState.keyBindingFlow) { keyBind ->
+                    if (!wheelScrollEnabled && keyBind.usesVolumeWheel()) return@ObserveAsEvents
                     bind = keyBind.toPickedKeyBind(context)
                 }
 
@@ -1005,6 +1010,23 @@ fun KeyBindingDialog(
 
                                 }
                             }
+                        }
+
+                        val hint = when {
+                            !wheelScrollEnabled && b.bind.usesVolumeWheel() -> null
+                            BuildConfig.DEBUG && b.bind == DebugKeyBindHarness.shortClickTestPattern ->
+                                stringResource(R.string.kbd_hint_mute)
+                            else -> context.resolveKeyBindHint(b.bind)
+                        }
+                        if (hint != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = hint,
+                                modifier = Modifier.padding(horizontal = 23.dp),
+                                color = AppTheme.colors.contentPrimary.copy(.4f),
+                                style = AppTheme.typography.dialogSubtitle,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     } ?: run {
                         Text(

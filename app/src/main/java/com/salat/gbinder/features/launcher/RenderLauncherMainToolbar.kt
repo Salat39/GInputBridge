@@ -45,10 +45,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salat.gbinder.R
+import com.salat.gbinder.entity.DisplayLauncherConfig
 import com.salat.gbinder.entity.LauncherTabs
 import com.salat.gbinder.ui.MaterialTabIndicator
 import com.salat.gbinder.ui.theme.AppTheme
 import kotlinx.coroutines.launch
+
+private const val SHORT_TOOLBAR_THRESHOLD = 150
+
+internal val DisplayLauncherConfig.useShortToolbar: Boolean
+    get() = windowHorizontalSpace > SHORT_TOOLBAR_THRESHOLD
 
 @Composable
 fun RowScope.RenderLauncherMainToolbar(

@@ -13,8 +13,6 @@ import android.os.IBinder
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,8 +44,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -82,7 +78,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -121,7 +116,6 @@ import com.salat.gbinder.entity.DisplayLauncherConfig
 import com.salat.gbinder.entity.DisplayLauncherItem
 import com.salat.gbinder.entity.DisplayLauncherItemType
 import com.salat.gbinder.entity.LauncherScreen
-import com.salat.gbinder.entity.LauncherTabs
 import com.salat.gbinder.entity.MyAppMenuItem
 import com.salat.gbinder.entity.biggestId
 import com.salat.gbinder.entity.biggestOrder
@@ -163,7 +157,6 @@ class LauncherOverlayService : Service() {
     companion object {
         private const val CHANNEL_ID = "lcr_overlay_service_channel"
         private const val LAUNCHER_OVERLAY = 2007
-        private const val SHORT_TOOLBAR_THRESHOLD = 150
         private const val ADB_STATUS_TIMEOUT_MS = 1000
 
         @Volatile
@@ -419,10 +412,7 @@ class LauncherOverlayService : Service() {
         var addMenu by remember { mutableStateOf<IntOffset?>(null) }
         // All apps context menu
         var lockMode by remember { mutableStateOf(true) }
-        val pagerState = rememberPagerState(
-            pageCount = { LauncherTabs.entries.size },
-            initialPage = config.defaultTab
-        )
+        val pagerState = rememberLauncherPagerState(config.defaultTab)
 
         var allAppItemMenu by remember { mutableStateOf<AllAppMenuItem?>(null) }
         fun onOpenAllAppMenu(item: DisplayLauncherApp, offset: Offset) =
@@ -692,7 +682,7 @@ class LauncherOverlayService : Service() {
                         when (screen) {
                             LauncherScreen.MAIN -> RenderLauncherMainToolbar(
                                 isLock = lockMode,
-                                isShort = config.windowHorizontalSpace > SHORT_TOOLBAR_THRESHOLD,
+                                isShort = config.useShortToolbar,
                                 pagerState = pagerState,
                                 onAddClick = { offset ->
                                     addMenu = IntOffset(
@@ -739,113 +729,84 @@ class LauncherOverlayService : Service() {
 
                         when (screen) {
                             LauncherScreen.MAIN -> CompositionLocalProvider(LocalOverscrollFactory provides null) {
-                                HorizontalPager(
+                                RenderLauncherPager(
                                     state = pagerState,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f)
-                                        .animateContentSize(animationSpec = spring(stiffness = 1000f))
-                                ) { index ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        when (LauncherTabs.entries[index]) {
+                                    myAppsEmpty = items.isEmpty(),
+                                    myApps = {
+                                        var uiItems by remember {
+                                            mutableStateOf(items)
+                                        }
+                                        LaunchedEffect(items) {
+                                            uiItems = items
+                                        }
 
-                                            LauncherTabs.MyApss -> {
-                                                if (items.isEmpty()) {
-                                                    Text(
-                                                        modifier = Modifier
-                                                            .padding(horizontal = 100.dp),
-                                                        text = stringResource(R.string.empty_grid_message),
-                                                        style = AppTheme.typography.overlayLauncherToolbarTitle,
-                                                        textAlign = TextAlign.Center,
-                                                        color = AppTheme.colors.contentPrimary.copy(
-                                                            .6f
+                                        RenderLauncherMyApps(
+                                            items = uiItems,
+                                            carFunctionStates = carFunctionStates.states,
+                                            carModel = carModel,
+                                            config = config,
+                                            lockMode = lockMode,
+                                            gridState = myAppsGridState,
+                                            onClick = { app -> launchMyApp(app) },
+                                            onLongClick = { item, offset ->
+                                                val function = CarFunction.fromValue(item.data)
+                                                    ?.takeIf { config.carFunctionLongPressOff }
+                                                when {
+                                                    item.type == DisplayLauncherItemType.CAR_FUNCTION && function != null -> {
+                                                        carFunctionStates.longPress(function, config.carFunctionMaxFirst)
+                                                        if (function.opensExternalScreen()) hideLauncherOverlay()
+                                                    }
+
+                                                    item.type == DisplayLauncherItemType.GROUP -> {
+                                                        minimizeOverlayForSystemDialog()
+                                                        stateKeeper.sendLauncherOverlaySignal(
+                                                            LauncherOverlaySignal.ChangeGroupName(
+                                                                id = item.id,
+                                                                title = item.title
+                                                            )
                                                         )
-                                                    )
-                                                } else {
-                                                    var uiItems by remember {
-                                                        mutableStateOf(items)
-                                                    }
-                                                    LaunchedEffect(items) {
-                                                        uiItems = items
                                                     }
 
-                                                    RenderLauncherMyApps(
-                                                        items = uiItems,
-                                                        carFunctionStates = carFunctionStates.states,
-                                                        carModel = carModel,
-                                                        config = config,
-                                                        lockMode = lockMode,
-                                                        gridState = myAppsGridState,
-                                                        onClick = { app -> launchMyApp(app) },
-                                                        onLongClick = { item, offset ->
-                                                            val function = CarFunction.fromValue(item.data)
-                                                                ?.takeIf { config.carFunctionLongPressOff }
-                                                            when {
-                                                                item.type == DisplayLauncherItemType.CAR_FUNCTION && function != null -> {
-                                                                    carFunctionStates.longPress(function, config.carFunctionMaxFirst)
-                                                                    if (function.opensExternalScreen()) hideLauncherOverlay()
-                                                                }
-
-                                                                item.type == DisplayLauncherItemType.GROUP -> {
-                                                                    minimizeOverlayForSystemDialog()
-                                                                    stateKeeper.sendLauncherOverlaySignal(
-                                                                        LauncherOverlaySignal.ChangeGroupName(
-                                                                            id = item.id,
-                                                                            title = item.title
-                                                                        )
-                                                                    )
-                                                                }
-
-                                                                else -> onOpenMyAppMenu(
-                                                                    item = item,
-                                                                    offset = offset
-                                                                )
-                                                            }
-                                                        },
-                                                        onHideApp = { item -> removeItemById(item.id) },
-                                                        onMoveItem = { fromIndex, toIndex ->
-                                                            uiItems = uiItems
-                                                                .toMutableList()
-                                                                .apply {
-                                                                    add(
-                                                                        toIndex,
-                                                                        removeAt(fromIndex)
-                                                                    )
-                                                                }
-                                                        },
-                                                        onReorderDrop = {
-                                                            val snapshot =
-                                                                uiItems.mapIndexed { index, item ->
-                                                                    item.copy(order = index + 1)
-                                                                }
-                                                            saveQueue.trySend(snapshot)
-                                                        }
+                                                    else -> onOpenMyAppMenu(
+                                                        item = item,
+                                                        offset = offset
                                                     )
                                                 }
-                                            }
-
-                                            LauncherTabs.AllApps -> {
-                                                val list by data.allApps.collectAsStateWithLifecycle()
-
-                                                RenderLauncherAllApps(
-                                                    items = list,
-                                                    config = config,
-                                                    gridState = allAppsGridState,
-                                                    onClick = { app -> launchAllApp(app) },
-                                                    onLongClick = { app, offset ->
-                                                        onOpenAllAppMenu(app, offset)
+                                            },
+                                            onHideApp = { item -> removeItemById(item.id) },
+                                            onMoveItem = { fromIndex, toIndex ->
+                                                uiItems = uiItems
+                                                    .toMutableList()
+                                                    .apply {
+                                                        add(
+                                                            toIndex,
+                                                            removeAt(fromIndex)
+                                                        )
                                                     }
-                                                )
+                                            },
+                                            onReorderDrop = {
+                                                val snapshot =
+                                                    uiItems.mapIndexed { index, item ->
+                                                        item.copy(order = index + 1)
+                                                    }
+                                                saveQueue.trySend(snapshot)
                                             }
-                                        }
+                                        )
+                                    },
+                                    allApps = {
+                                        val list by data.allApps.collectAsStateWithLifecycle()
+
+                                        RenderLauncherAllApps(
+                                            items = list,
+                                            config = config,
+                                            gridState = allAppsGridState,
+                                            onClick = { app -> launchAllApp(app) },
+                                            onLongClick = { app, offset ->
+                                                onOpenAllAppMenu(app, offset)
+                                            }
+                                        )
                                     }
-                                }
+                                )
 
                                 // Recents
                                 if (config.recentsEnable) {

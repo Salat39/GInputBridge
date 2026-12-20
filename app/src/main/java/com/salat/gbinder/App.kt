@@ -92,6 +92,7 @@ import com.salat.gbinder.features.launcher.LauncherCarFunctionStates
 import com.salat.gbinder.features.launcher.LauncherDataRepository
 import com.salat.gbinder.features.launcher.LauncherEntryActivity
 import com.salat.gbinder.features.launcher.LauncherIconPrewarmer
+import com.salat.gbinder.features.launcher.LauncherUiPrewarmer
 import com.salat.gbinder.features.launcher.NAVI_PKGS
 import com.salat.gbinder.features.launcher.OVERLAY_RESTRICTED_PKGS
 import com.salat.gbinder.features.launcher.YANDEX_NAVI_PACKAGE
@@ -160,6 +161,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
+const val CUSTOM_LONG_PRESS_DEFAULT_MS = 800
 const val ADDITIONAL_KEYS_MIN_LONG_PRESS_TIME = 820
 const val APP_PANEL_STEP_DELAY_DEFAULT_MS = 1600
 const val FN_PANEL_HIDE_DELAY_DEFAULT_MS = 3600
@@ -265,6 +267,9 @@ class App : Application(), ImageLoaderFactory {
     @Inject
     lateinit var launcherIconPrewarmer: LauncherIconPrewarmer
 
+    @Inject
+    lateinit var launcherUiPrewarmer: LauncherUiPrewarmer
+
     private lateinit var carFunctions: CarFunctionController
     lateinit var launcherCarFunctionStates: LauncherCarFunctionStates
     private val heatVentDefaultLevels =
@@ -314,7 +319,7 @@ class App : Application(), ImageLoaderFactory {
     @Volatile
     private var customLongPressEnabled = false
     @Volatile
-    private var customLongPressTime = 1000L
+    private var customLongPressTime = CUSTOM_LONG_PRESS_DEFAULT_MS.toLong()
     @Volatile
     private var doubleClickEnabled = false
     @Volatile
@@ -517,6 +522,9 @@ class App : Application(), ImageLoaderFactory {
             isIgnitionDriving = { ignitionDriving() },
         )
         launcherCarFunctionStates = createCarFunctionStates()
+        appScope.launch(Dispatchers.Main) {
+            launcherUiPrewarmer.prewarm(launcherCarFunctionStates.states)
+        }
 
         logActor = appScope.actor(capacity = Channel.UNLIMITED) {
             for (msg in channel) {
@@ -673,7 +681,7 @@ class App : Application(), ImageLoaderFactory {
     // Keys
     // -----------------------------------
 
-    private data class WheelInputMode(val handleKeys: Boolean, val cancelBound: Boolean)
+    private data class WheelInputMode(val handleKeys: Boolean)
 
     @Volatile
     private var interceptedMuteDownAt = 0L
@@ -682,7 +690,7 @@ class App : Application(), ImageLoaderFactory {
         private val keyStates = ConcurrentHashMap<Int, KeyState>()
         private val overlayWheelPresses = ConcurrentHashMap.newKeySet<Int>()
 
-        fun onWheelPress(code: Int, cancelBound: Boolean): Boolean {
+        fun onWheelPress(code: Int): Boolean {
             overlayWheelPresses.remove(code)
             if (GlobalState.keyBindingMode.value) return true
             if (!isAppEnabled) return false
@@ -693,8 +701,7 @@ class App : Application(), ImageLoaderFactory {
             }
             if (handleWheel && GlobalState.climateWheelVolumeActive.value) return true
             if (GlobalState.wheelVolumeBlockedUntil.value > SystemClock.elapsedRealtime()) return true
-            if (!cancelBound || !handleWheel) return false
-            return wheelBindAction(code) != null
+            return handleWheel && wheelBindAction(code) != null
         }
 
         private fun wheelBindAction(code: Int): KeyBindAction? {
@@ -1017,8 +1024,8 @@ class App : Application(), ImageLoaderFactory {
             }
         }
         launch {
-            dataStore.getValueFlow(GeneralPrefs.CUSTOM_LONG_PRESS_TIME).collect {
-                customLongPressTime = (it ?: 1500).toLong()
+            dataStore.getValueFlow(GeneralPrefs.CUSTOM_LONG_PRESS_TIME, CUSTOM_LONG_PRESS_DEFAULT_MS).collect {
+                customLongPressTime = it.toLong()
             }
         }
         launch {
@@ -1183,15 +1190,12 @@ class App : Application(), ImageLoaderFactory {
             combine(
                 stateKeeper.appEnabled,
                 dataStore.getValueFlow(GeneralPrefs.ALT_WHEEL_VOLUME, false),
-                dataStore.getValueFlow(GeneralPrefs.WHEEL_CANCEL_VOLUME, true),
                 GlobalState.wheelVolumeBlockedUntil,
                 GlobalState.climateWheelVolumeActive,
-            ) { enabled, volume, cancel, deadline, climateWheel ->
-                if (enabled && (volume || climateWheel || deadline > SystemClock.elapsedRealtime())) {
-                    WheelInputMode(
-                        handleKeys = volume || climateWheel,
-                        cancelBound = (volume && cancel) || climateWheel,
-                    )
+            ) { enabled, volume, deadline, climateWheel ->
+                val handleKeys = volume || climateWheel
+                if (enabled && (handleKeys || deadline > SystemClock.elapsedRealtime())) {
+                    WheelInputMode(handleKeys)
                 } else null
             }
                 .distinctUntilChanged()
@@ -1200,7 +1204,7 @@ class App : Application(), ImageLoaderFactory {
                     observeWheelVolume(
                         onActive = { altWheelVolume = it && mode.handleKeys },
                         onKey = inputListener::onWheelVolume,
-                        cancelVolumeOnPress = { inputListener.onWheelPress(it, mode.cancelBound) },
+                        cancelVolumeOnPress = inputListener::onWheelPress,
                     )
                 }
         }

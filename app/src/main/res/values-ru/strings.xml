@@ -104,6 +104,9 @@
     <string name="kbd_desc_select_action">Выберите действие, которое вы хотите выполнить при срабатывании</string>
     <string name="kbd_desc_select_app">Выберите приложение, которое нужно запускать</string>
     <string name="kbd_hint_press_buttons">Нажмите кнопки</string>
+    <string name="kbd_hint_volume_up">Прокрутка вверх перестанет увеличивать громкость.\nЧтобы вернуть регулировку, удалите привязку.</string>
+    <string name="kbd_hint_volume_down">Прокрутка вниз перестанет уменьшать громкость.\nЧтобы вернуть регулировку, удалите привязку.</string>
+    <string name="kbd_hint_mute">Кнопка Mute перестанет выключать и включать звук.\nЧтобы вернуть эту функцию, удалите привязку.</string>
     <string name="kbd_pattern_double">Двойное нажатие</string>
     <string name="kbd_pattern_long">Долгое нажатие</string>
     <string name="kbd_pattern_multi">Мультилонг</string>
@@ -636,8 +639,6 @@
     <string name="alternative_mute_detection">Альт. определение \"Mute\"</string>
     <string name="alternative_wheel_volume">Определять прокрутку колеса</string>
     <string name="alternative_wheel_volume_desc">Позволяет назначать действия на прокрутку колеса громкости на руле вверх и вниз</string>
-    <string name="wheel_cancel_volume">Не менять громкость при срабатывании</string>
-    <string name="wheel_cancel_volume_desc">Громкость не меняется, если на направление прокрутки назначено действие</string>
     <string name="alternative_mute_detection_desc">Если у вас не определяются долгие нажатия кнопки \"Mute\", попробуйте включить альтернативный способ определения нажатий для этой кнопки</string>
     <string name="return_to_previous_app">Возврат в прошлое приложение</string>
     <string name="return_to_previous_app_desc">Разворачивает предыдущее открытое приложение</string>
