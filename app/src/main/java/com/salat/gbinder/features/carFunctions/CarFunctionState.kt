@@ -35,7 +35,7 @@ class CarFunctionStateReader(
     private val car: CarRepository,
     private val resolveCarModel: () -> CarModel?,
     private val isMeHotActive: () -> Boolean = { false },
-    private val isMeColdActive: () -> Boolean = { false },
+    private val isMeColdActive: suspend () -> Boolean = { false },
 ) {
     private val carModel by lazy { resolveCarModel() }
 
@@ -68,12 +68,7 @@ class CarFunctionStateReader(
         }
         when (function) {
             CarFunction.ME_HOT -> return CarFunctionState.Toggle(isMeHotActive())
-            CarFunction.ME_COLD -> {
-                val fromCar = car.readMeColdLevel()
-                return CarFunctionState.Toggle(
-                    isMeColdActive() || (fromCar ?: false)
-                )
-            }
+            CarFunction.ME_COLD -> return CarFunctionState.Toggle(isMeColdActive())
             else -> Unit
         }
         if (function.isLauncherAction()) return CarFunctionState.Action
@@ -88,10 +83,17 @@ class CarFunctionStateReader(
         return CarFunctionState.Toggle(raw == onValue)
     }
 
-    fun watchKeys(function: CarFunction): List<Pair<Int, Int>> = listOfNotNull(
-        levelSpec(function)?.let { (propertyId, areaId, _) -> propertyId to areaId }
-            ?: toggleKey(function)
-    )
+    fun watchKeys(function: CarFunction): List<Pair<Int, Int>> = when (function) {
+        CarFunction.ME_COLD -> listOfNotNull(
+            levelSpec(CarFunction.DRIVER_HEAT)?.let { (propertyId, areaId, _) -> propertyId to areaId },
+            levelSpec(CarFunction.WHEEL_HEAT)?.let { (propertyId, areaId, _) -> propertyId to areaId },
+            CarPropertyKey.HVAC_FUNC_STEERING_WHEEL_HEAT_A to Integer.MIN_VALUE,
+        )
+        else -> listOfNotNull(
+            levelSpec(function)?.let { (propertyId, areaId, _) -> propertyId to areaId }
+                ?: toggleKey(function)
+        )
+    }
 
     private fun toggleKey(function: CarFunction): Pair<Int, Int>? = when (function) {
         CarFunction.RECIRCULATION -> CarPropertyKey.HVAC_FUNC_CIRCULATION to Integer.MIN_VALUE

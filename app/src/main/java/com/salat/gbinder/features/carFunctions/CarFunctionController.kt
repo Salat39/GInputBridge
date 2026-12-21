@@ -44,7 +44,8 @@ class CarFunctionController(
     private val defaultHeatVentLevel: (CarFunction) -> Int = { CarFunction.DEFAULT_HEAT_VENT_LEVEL },
     private val climateTempStep: () -> Float = { CarFunction.DEFAULT_CLIMATE_TEMP_STEP },
     private val climateSeats: () -> Boolean = { false },
-    private val climateTempVolume: () -> Boolean = { false },
+    private val climateTempVolume: () -> Boolean = { true },
+    private val climateFanVolume: () -> Boolean = { false },
     private val setClimateWheelVolumeActive: (Boolean) -> Unit = {},
     private val seatMemoryStock: () -> Boolean = { false },
     private val isIgnitionDriving: () -> Boolean = { true },
@@ -113,6 +114,7 @@ class CarFunctionController(
                 if (!isClimateUiVisible()) return false
                 when (keyCode) {
                     KEY_PLAY -> {
+                        if (climateTempVolume() != climateFanVolume()) return true
                         current.fanMode = !current.fanMode
                         session.set(current)
                         requestClimateOpen()
@@ -124,9 +126,15 @@ class CarFunctionController(
                         true
                     }
                     KEY_PREV, KEY_NEXT -> {
-                        if (climateTempVolume()) return false
+                        val tempArrows = !climateTempVolume()
+                        val fanArrows = !climateFanVolume()
+                        if (!tempArrows && !fanArrows) return false
                         val up = keyCode == KEY_NEXT
-                        if (current.fanMode) adjustFan(up) else adjustTemp(up)
+                        val fan = when {
+                            tempArrows && fanArrows -> current.fanMode
+                            else -> fanArrows
+                        }
+                        if (fan) adjustFan(up) else adjustTemp(up)
                         lockMediaControl(LEVEL_LOCK_SEC, false)
                         true
                     }
@@ -139,13 +147,19 @@ class CarFunctionController(
     suspend fun handleWheelVolumeKey(keyCode: Int): Boolean = mutex.withLock {
         silentToasts = false
         val current = session.get() as? PadSession.Climate ?: return false
-        if (!climateTempVolume() || !isClimateUiVisible()) return false
+        val tempVolume = climateTempVolume()
+        val fanVolume = climateFanVolume()
+        if ((!tempVolume && !fanVolume) || !isClimateUiVisible()) return false
         val up = when (keyCode) {
             KeyCode.KEYCODE_R_VOLUME_UP -> true
             KeyCode.KEYCODE_R_VOLUME_DOWN -> false
             else -> return false
         }
-        if (current.fanMode) adjustFan(up) else adjustTemp(up)
+        val fan = when {
+            tempVolume && fanVolume -> current.fanMode
+            else -> fanVolume
+        }
+        if (fan) adjustFan(up) else adjustTemp(up)
         true
     }
 
@@ -229,10 +243,6 @@ class CarFunctionController(
             function == CarFunction.ME_HOT -> {
                 trigger(if (meHotActive) CarFunction.ME_COOLED else CarFunction.ME_HOT, explicit = true, silent = true)
             }
-            function == CarFunction.ME_COLD -> {
-                val coldActive = isMeColdActive()
-                trigger(if (coldActive) CarFunction.ME_WARMED else CarFunction.ME_COLD, explicit = true, silent = true)
-            }
             levelSpec(function) == null -> trigger(function, silent = true)
             else -> runCatching {
                 mutex.withLock {
@@ -287,7 +297,7 @@ class CarFunctionController(
         levelExpireJob?.cancel()
         levelExpireJob = null
         session.set(PadSession.Climate(fanMode = false))
-        setClimateWheelVolumeActive(climateTempVolume())
+        setClimateWheelVolumeActive(climateTempVolume() || climateFanVolume())
         lockMediaControl(LEVEL_LOCK_SEC, true)
         toast(R.string.car_fn_toast_temperature)
     }
@@ -750,7 +760,7 @@ class CarFunctionController(
         toast(R.string.car_fn_toast_me_cooled)
     }
 
-    private suspend fun isMeColdActive(): Boolean =
+    suspend fun isMeColdActive(): Boolean =
         meColdActive || (car.readMeColdLevel() ?: false)
 
     private suspend fun applyMeCold() {

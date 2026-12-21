@@ -70,9 +70,10 @@ internal suspend fun CarRepository.readTempLimit(propertyId: Int): Float {
 internal suspend fun CarRepository.readMeColdLevel(): Boolean? {
     val seat = readLevelValue(CarPropertyKey.HVAC_FUNC_SEAT_HEATING, CarFunctionIds.ZONE_DRIVER)
     val wheel = readLevelValue(CarPropertyKey.HVAC_FUNC_STEERING_WHEEL_HEAT, Integer.MIN_VALUE)
+    val wheelAutoA = getIntProperty(CarPropertyKey.HVAC_FUNC_STEERING_WHEEL_HEAT_A) == 1
     if (seat == -1 || wheel == -1) return null
     return normalizeLevelValue(CarFunction.DRIVER_HEAT, seat) == CarFunctionIds.SEAT_HEAT_L3 &&
-        normalizeLevelValue(CarFunction.WHEEL_HEAT, wheel) == CarFunctionIds.STEERING_HEAT_L3
+        (wheelAutoA || normalizeLevelValue(CarFunction.WHEEL_HEAT, wheel) == CarFunctionIds.STEERING_HEAT_L3)
 }
 
 internal fun normalizeLevelValue(function: CarFunction, value: Int): Int = when (function) {

@@ -221,7 +221,8 @@
     <string name="car_fn_wipers_desc">Moves the wipers to the service position and back</string>
     <string name="car_fn_default_level_title">Default level</string>
     <string name="car_fn_default_temp_step_title">Temperature step</string>
-    <string name="car_fn_climate_temp_control_title">Button wheel</string>
+    <string name="car_fn_climate_temp_control_title">Temperature</string>
+    <string name="car_fn_climate_fan_control_title">Fan</string>
     <string name="car_fn_climate_temp_control_arrows">Arrows</string>
     <string name="car_fn_climate_temp_control_volume">Roller</string>
     <string name="car_fn_climate_menu_mode_title">Climate menu</string>

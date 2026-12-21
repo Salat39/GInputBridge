@@ -3780,6 +3780,7 @@ fun KeyBindingDialog(
                     before = {
                         dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP, settings.tempStep)
                         dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, settings.tempVolume)
+                        dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_FAN_VOLUME, settings.fanVolume)
                         dataStore.saveValue(GeneralPrefs.CAR_FN_CLIMATE_SEATS, settings.seats)
                     },
                     onSet = { showClimateSettingsDialog = false },
@@ -4003,6 +4004,7 @@ private fun CarFunctionChoiceDialog(
 private data class ClimateSettings(
     val tempStep: Float,
     val tempVolume: Boolean,
+    val fanVolume: Boolean,
     val seats: Boolean,
 )
 
@@ -4020,7 +4022,8 @@ private fun ClimateSettingsDialog(
                 GeneralPrefs.CAR_FN_CLIMATE_TEMP_STEP,
                 CarFunction.DEFAULT_CLIMATE_TEMP_STEP,
             ).first(),
-            tempVolume = dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, false).first(),
+            tempVolume = dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, true).first(),
+            fanVolume = dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_FAN_VOLUME, false).first(),
             seats = dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_SEATS, false).first(),
         )
     }
@@ -4046,11 +4049,21 @@ private fun ClimateSettingsDialog(
                 CarFunctionChoiceSection(
                     title = stringResource(R.string.car_fn_climate_temp_control_title),
                     options = listOf(
-                        stringResource(R.string.car_fn_climate_temp_control_arrows),
                         stringResource(R.string.car_fn_climate_temp_control_volume),
+                        stringResource(R.string.car_fn_climate_temp_control_arrows),
                     ),
-                    selectedIndex = if (settings.tempVolume) 1 else 0,
-                    onSelect = { index -> draft = settings.copy(tempVolume = index == 1) },
+                    selectedIndex = if (settings.tempVolume) 0 else 1,
+                    onSelect = { index -> draft = settings.copy(tempVolume = index == 0) },
+                )
+                Spacer(Modifier.height(26.dp))
+                CarFunctionChoiceSection(
+                    title = stringResource(R.string.car_fn_climate_fan_control_title),
+                    options = listOf(
+                        stringResource(R.string.car_fn_climate_temp_control_volume),
+                        stringResource(R.string.car_fn_climate_temp_control_arrows),
+                    ),
+                    selectedIndex = if (settings.fanVolume) 0 else 1,
+                    onSelect = { index -> draft = settings.copy(fanVolume = index == 0) },
                 )
                 Spacer(Modifier.height(26.dp))
                 CarFunctionChoiceSection(

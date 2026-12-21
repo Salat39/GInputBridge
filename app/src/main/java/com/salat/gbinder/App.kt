@@ -283,7 +283,9 @@ class App : Application(), ImageLoaderFactory {
     @Volatile
     private var climateSeats = false
     @Volatile
-    private var climateTempVolume = false
+    private var climateTempVolume = true
+    @Volatile
+    private var climateFanVolume = false
     @Volatile
     private var seatMemoryStock = false
 
@@ -515,6 +517,7 @@ class App : Application(), ImageLoaderFactory {
             climateTempStep = { climateTempStep },
             climateSeats = { climateSeats },
             climateTempVolume = { climateTempVolume },
+            climateFanVolume = { climateFanVolume },
             setClimateWheelVolumeActive = { active ->
                 GlobalState.climateWheelVolumeActive.value = active
             },
@@ -1234,8 +1237,12 @@ class App : Application(), ImageLoaderFactory {
                 .collect { climateSeats = it }
         }
         launch {
-            dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, false)
+            dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_TEMP_VOLUME, true)
                 .collect { climateTempVolume = it }
+        }
+        launch {
+            dataStore.getValueFlow(GeneralPrefs.CAR_FN_CLIMATE_FAN_VOLUME, false)
+                .collect { climateFanVolume = it }
         }
         launch {
             val defaultStock =
@@ -1516,7 +1523,7 @@ class App : Application(), ImageLoaderFactory {
     private fun CoroutineScope.initRequestCarFunctionCollector() = launch {
         GlobalState.requestCarFunctionFlow.collect { raw ->
             val function = CarFunction.fromValue(raw) ?: return@collect
-            carFunctions.trigger(function, explicit = true)
+            carFunctions.trigger(function, explicit = function != CarFunction.ME_COLD)
             debugDeepLog("[CAR_FN] $raw")
         }
     }
@@ -2605,7 +2612,7 @@ class App : Application(), ImageLoaderFactory {
             carManager,
             { ModelHelper.detectCarModel() },
             isMeHotActive = { carFunctions.meHotActive },
-            isMeColdActive = { carFunctions.meColdActive },
+            isMeColdActive = { carFunctions.isMeColdActive() },
         ),
         trigger = carFunctions::triggerFromTouch,
         turnOff = carFunctions::turnOffFromTouch,
