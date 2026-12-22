@@ -208,7 +208,7 @@
     <string name="car_fn_passenger_vent_desc">Cycles the ventilation level</string>
     <string name="car_fn_recirculation_desc">Toggles on and off</string>
     <string name="car_fn_antibuks_desc">Toggles on and off</string>
-    <string name="car_fn_light_desc">Switches the headlight mode</string>
+    <string name="car_fn_light_desc">It enables \"Auto\" mode if lights are off and turns off headlights if lights are on\nIf you want to switch between other modes, use function \"Headlight mode\"</string>
     <string name="car_fn_front_defrost_desc">Toggles on and off</string>
     <string name="car_fn_max_defrost_desc">Toggles on and off</string>
     <string name="car_fn_rear_defrost_desc">Toggles on and off</string>
