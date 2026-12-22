@@ -201,6 +201,7 @@
     <string name="car_fn_recirculation_desc">Переключение функции</string>
     <string name="car_fn_antibuks_desc">Переключение функции</string>
     <string name="car_fn_light_desc">Включает режим \"Auto\" если свет выключен и выключает фары если свет включен\nЕсли хотите переключать между другими режимами, то используйте функцию \"Смена режимов света фар\"</string>
+    <string name="car_fn_light_touch_desc">Поочерёдно переключает режим фар</string>
     <string name="car_fn_front_defrost_desc">Переключение функции</string>
     <string name="car_fn_max_defrost_desc">Переключение функции</string>
     <string name="car_fn_rear_defrost_desc">Переключение функции</string>

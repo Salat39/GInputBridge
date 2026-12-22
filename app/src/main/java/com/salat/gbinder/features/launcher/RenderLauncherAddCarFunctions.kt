@@ -127,7 +127,7 @@ fun ColumnScope.RenderLauncherAddCarFunctions(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    function.descRes?.let { description ->
+                    function.touchDescRes?.let { description ->
                         Text(
                             text = stringResource(description),
                             style = AppTheme.typography.overlayLauncherSettingsSubtitle,

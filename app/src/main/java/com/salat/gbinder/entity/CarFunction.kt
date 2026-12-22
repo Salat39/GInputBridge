@@ -20,6 +20,7 @@ enum class CarFunction(
     @StringRes val titleRes: Int,
     @DrawableRes val iconRes: Int,
     @StringRes val descRes: Int? = null,
+    @StringRes val touchDescRes: Int? = descRes,
 ) {
     CLIMATE_MENU(R.string.car_fn_climate_menu, R.drawable.ic_fn_climate, R.string.car_fn_climate_menu_desc),
     WHEEL_HEAT(R.string.car_fn_wheel_heat, R.drawable.ic_fn_wheel_heat_0, R.string.car_fn_wheel_heat_desc),
@@ -44,7 +45,12 @@ enum class CarFunction(
         R.drawable.ic_fn_mirror_settings,
         R.string.car_fn_mirror_settings_desc,
     ),
-    LIGHT(R.string.car_fn_light, R.drawable.ic_fn_light, R.string.car_fn_light_desc),
+    LIGHT(
+        R.string.car_fn_light,
+        R.drawable.ic_fn_light,
+        R.string.car_fn_light_desc,
+        R.string.car_fn_light_touch_desc,
+    ),
     SEAT_MEMORY(R.string.car_fn_seat_memory, R.drawable.ic_fn_seat_memory, R.string.car_fn_seat_memory_desc),
     TRUNK(R.string.car_fn_trunk, R.drawable.ic_fn_trunk, R.string.car_fn_trunk_desc),
     WIPERS(R.string.car_fn_wipers, R.drawable.ic_fn_wipers, R.string.car_fn_wipers_desc),

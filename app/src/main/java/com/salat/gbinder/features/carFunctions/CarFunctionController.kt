@@ -299,7 +299,7 @@ class CarFunctionController(
         session.set(PadSession.Climate(fanMode = false))
         setClimateWheelVolumeActive(climateTempVolume() || climateFanVolume())
         lockMediaControl(LEVEL_LOCK_SEC, true)
-        toast(R.string.car_fn_toast_temperature)
+        if (climateTempVolume() == climateFanVolume()) toast(R.string.car_fn_toast_temperature)
     }
 
     private fun openHvacPage(page: Int, seatPage: Int? = null) {
@@ -350,7 +350,7 @@ class CarFunctionController(
         CarFunctionToast.hide()
     }
 
-    private fun isClimateUiVisible(): Boolean = runCatching {
+    fun isClimateUiVisible(): Boolean = runCatching {
         context.contentResolver.query(
             CLIMATE_QUERY_URI,
             arrayOf(CLIMATE_QUERY_GET_VISIBILITY),

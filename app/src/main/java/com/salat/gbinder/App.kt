@@ -698,10 +698,19 @@ class App : Application(), ImageLoaderFactory {
                 overlayWheelPresses.add(code)
                 return true
             }
-            if (GlobalState.climateWheelVolumeActive.value) return true
+            // Without the accessibility service no event tells that climate closed
+            if (GlobalState.climateWheelVolumeActive.value &&
+                (stateKeeper.canAccessibility.value || carFunctions.isClimateUiVisible())
+            ) return true
             if (GlobalState.wheelVolumeBlockedUntil.value > SystemClock.elapsedRealtime()) return true
             return wheelBindAction(code) != null
         }
+
+        private fun hasWheelHandler(code: Int): Boolean =
+            suppressionMode ||
+                    GlobalState.keyBindingMode.value ||
+                    GlobalState.climateWheelVolumeActive.value ||
+                    wheelBindAction(code) != null
 
         private fun wheelBindAction(code: Int): KeyBindAction? {
             return keyBinds[keyBindStorage.getBindName(KeyBindPattern.ShortClick(code))]?.action
@@ -718,7 +727,7 @@ class App : Application(), ImageLoaderFactory {
             if (!isAppEnabled) return
             debugDeepLog("[HardKey] code=$code event=$event")
             if (trackKeyEvents) handleKeyCode(code, event, 0)
-            if (event == KeyCodeEvent.ACTION_UP && !overlayWheelPresses.remove(code)) {
+            if (event == KeyCodeEvent.ACTION_UP && !overlayWheelPresses.remove(code) && hasWheelHandler(code)) {
                 handleShortClick(code, 0, "")
             }
         }
@@ -3446,6 +3455,7 @@ class App : Application(), ImageLoaderFactory {
     // -----------------------------------
 
     private suspend fun customShortClickAction(keyCode: Int, func: Int) {
+        if (keyCode == KeyCode.KEYCODE_R_VOLUME_UP || keyCode == KeyCode.KEYCODE_R_VOLUME_DOWN) return
         if (mediaControlEnabled) {
 
             // Wrong audio source and not foreground available player

@@ -2976,7 +2976,7 @@ fun KeyBindingDialog(
                                             maxLines = 1,
                                             color = AppTheme.colors.contentPrimary
                                         )
-                                        item.item.descRes?.let { description ->
+                                        item.item.touchDescRes?.let { description ->
                                             Spacer(Modifier.height(4.dp))
                                             Text(
                                                 text = stringResource(description),
