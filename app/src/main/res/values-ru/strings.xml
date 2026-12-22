@@ -47,8 +47,6 @@
 
     <string name="debug_mode">Режим отладки</string>
     <string name="show_touch_logs">Показывать логи нажатий</string>
-    <string name="broadcast_intents">Широковещательные события</string>
-    <string name="broadcast_intents_desc">Если выкл, отправляет события нажатия только в MacroDroid</string>
     <string name="track_keycode_event">Отслеживать KeyEvent</string>
     <string name="low_level_key_events">Низкоуровневые события нажатий</string>
     <string name="app_panel_step_delay">Тайминг запуска в пошаговой панели приложений</string>
@@ -56,7 +54,7 @@
     <string name="custom_long_press_timing">Кастомный тайминг долгого нажатия</string>
     <string name="custom_long_press_timing_desc">Вызов события долгого нажатия через заданное время. Работает для кнопок, которые посылают KeyEvent. Если кнопка не отправляет KeyEvent, сработает стандартный обработчик долгих нажатий</string>
     <string name="long_press_trigger_timing">Тайминг долгого нажатия</string>
-    <string name="alt_long_press_trigger_timing">Тайминг альт. долгого нажатия</string>
+    <string name="alt_long_press_trigger_timing">Тайминг альт. долгого нажатия \"Menu\"</string>
     <!--    <string name="detect_double_tap">Определять мультишорт</string>-->
     <!--    <string name="double_click_description">Если во временное окно тайминга было сделано 2 коротких нажатия, произойдёт событие мультишорта. Если нет - произойдёт обычное короткое нажатие. Для даблкликов по одной кнопке необходимо установить тайминг ~0,3 секунды из-за аппаратного тайм-аута. Тайминг не должен превышать длительность кастомного долгого нажатия</string>-->
     <string name="detect_double_tap">Определять двойные нажатия</string>
@@ -637,10 +635,6 @@
     <string name="additional_press_processing">Доп. обработка нажатий</string>
     <string name="alternative_menu_detection">Альт. определение \"Menu\"</string>
     <string name="alternative_menu_detection_desc">Если у вас не определяются долгие нажатия кнопки \"Menu\", попробуйте включить альтернативный способ определения нажатий для этой кнопки</string>
-    <string name="alternative_mute_detection">Альт. определение \"Mute\"</string>
-    <string name="alternative_wheel_volume">Определять прокрутку колеса</string>
-    <string name="alternative_wheel_volume_desc">Позволяет назначать действия на прокрутку колеса громкости на руле вверх и вниз</string>
-    <string name="alternative_mute_detection_desc">Если у вас не определяются долгие нажатия кнопки \"Mute\", попробуйте включить альтернативный способ определения нажатий для этой кнопки</string>
     <string name="return_to_previous_app">Возврат в прошлое приложение</string>
     <string name="return_to_previous_app_desc">Разворачивает предыдущее открытое приложение</string>
     <string name="media_control_mode_full_title">Полное</string>

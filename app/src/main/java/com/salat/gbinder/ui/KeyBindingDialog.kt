@@ -128,7 +128,6 @@ import com.salat.gbinder.mappers.resolveKeyBindHint
 import com.salat.gbinder.mappers.resolveKeyCodeLabel
 import com.salat.gbinder.mappers.resolveShortClickLabel
 import com.salat.gbinder.mappers.toAllDisplay
-import com.salat.gbinder.mappers.usesVolumeWheel
 import com.salat.gbinder.ui.reordable.ReorderableItem
 import com.salat.gbinder.ui.reordable.rememberReorderableLazyListState
 import com.salat.gbinder.ui.theme.AppTheme
@@ -225,7 +224,6 @@ private data class PickedLink(
 @Composable
 fun KeyBindingDialog(
     uiScaleState: Float? = null,
-    wheelScrollEnabled: Boolean,
     systemApps: SystemAppsLightRepository,
     keyBindStorage: KeyBindStorageRepository,
     dataStore: DataStoreRepository,
@@ -955,7 +953,6 @@ fun KeyBindingDialog(
 
                 // Intercept key
                 ObserveAsEvents(GlobalState.keyBindingFlow) { keyBind ->
-                    if (!wheelScrollEnabled && keyBind.usesVolumeWheel()) return@ObserveAsEvents
                     bind = keyBind.toPickedKeyBind(context)
                 }
 
@@ -1013,7 +1010,6 @@ fun KeyBindingDialog(
                         }
 
                         val hint = when {
-                            !wheelScrollEnabled && b.bind.usesVolumeWheel() -> null
                             BuildConfig.DEBUG && b.bind == DebugKeyBindHarness.shortClickTestPattern ->
                                 stringResource(R.string.kbd_hint_mute)
                             else -> context.resolveKeyBindHint(b.bind)

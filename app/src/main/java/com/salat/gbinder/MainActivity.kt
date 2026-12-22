@@ -597,7 +597,6 @@ class MainActivity : ComponentActivity() {
 
         suspend fun disableAltButtons() {
             dataStore.saveValue(GeneralPrefs.ALT_MENU, false)
-            dataStore.saveValue(GeneralPrefs.ALT_MUTE, false)
         }
 
         suspend fun enableAltButtonsSupport() {
@@ -827,25 +826,10 @@ class MainActivity : ComponentActivity() {
                     step = 10
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(24.dp))
             }
         }
 
-        RenderSwitcher(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            title = stringResource(R.string.alternative_wheel_volume),
-            subtitle = stringResource(R.string.alternative_wheel_volume_desc),
-            value = mainScreenState.altWheelVolume,
-            groupDivider = false,
-            onChange = { enable ->
-                updateMainScreenState(mainScreenState.copy(altWheelVolume = enable))
-                scope.launch(Dispatchers.IO) {
-                    dataStore.saveValue(GeneralPrefs.ALT_WHEEL_VOLUME, enable)
-                }
-            }
-        )
-
-        Spacer(Modifier.height(24.dp))
         RenderGroupDivider()
         Spacer(Modifier.height(24.dp))
 
@@ -864,28 +848,6 @@ class MainActivity : ComponentActivity() {
                 scope.launch(Dispatchers.IO) {
                     dataStore.saveValue(
                         GeneralPrefs.ALT_MENU,
-                        enable
-                    )
-                    if (enable) enableAltButtonsSupport()
-                }
-            }
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        // custom mute
-        RenderSwitcher(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            title = stringResource(R.string.alternative_mute_detection),
-            subtitle = stringResource(R.string.alternative_mute_detection_desc),
-            value = mainScreenState.altMute,
-            enable = true,
-            groupDivider = false,
-            onChange = { enable ->
-                updateMainScreenState(mainScreenState.copy(altMute = enable))
-                scope.launch(Dispatchers.IO) {
-                    dataStore.saveValue(
-                        GeneralPrefs.ALT_MUTE,
                         enable
                     )
                     if (enable) enableAltButtonsSupport()
@@ -935,7 +897,6 @@ class MainActivity : ComponentActivity() {
         if (showBindingDialog) {
             KeyBindingDialog(
                 uiScaleState = uiScale,
-                wheelScrollEnabled = mainScreenState.altWheelVolume,
                 systemApps = remember { systemApps },
                 keyBindStorage = remember { keyBindStorage },
                 dataStore = remember { dataStore },
@@ -948,7 +909,6 @@ class MainActivity : ComponentActivity() {
         editBindParams?.let { params ->
             KeyBindingDialog(
                 uiScaleState = uiScale,
-                wheelScrollEnabled = mainScreenState.altWheelVolume,
                 systemApps = remember { systemApps },
                 keyBindStorage = remember { keyBindStorage },
                 dataStore = remember { dataStore },
@@ -1815,24 +1775,6 @@ class MainActivity : ComponentActivity() {
                 ) {
                     uiScaleDialog = true
                 }
-
-                Spacer(Modifier.height(12.dp))
-
-                // is md target broadcast
-                RenderSwitcher(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    title = stringResource(R.string.broadcast_intents),
-                    subtitle = stringResource(R.string.broadcast_intents_desc),
-                    value = mainScreenState.fullBroadcast,
-                    enable = true,
-                    groupDivider = false,
-                    onChange = {
-                        updateMainScreenState(mainScreenState.copy(fullBroadcast = it))
-                        scope.launch(Dispatchers.IO) {
-                            dataStore.saveValue(GeneralPrefs.FULL_BROADCAST, it)
-                        }
-                    }
-                )
 
                 Spacer(Modifier.height(12.dp))
 
@@ -2779,7 +2721,6 @@ private object MainScreenSettingsRow {
     val keys: Array<Preferences.Key<*>> = arrayOf(
         GeneralPrefs.DATA_SYNC_ENABLED,
         GeneralPrefs.DEBUG_MODE,
-        GeneralPrefs.FULL_BROADCAST,
         GeneralPrefs.TRACK_KEY_EVENTS,
         GeneralPrefs.CUSTOM_LONG_PRESS_ENABLED,
         GeneralPrefs.CUSTOM_LONG_PRESS_TIME,
@@ -2804,13 +2745,11 @@ private object MainScreenSettingsRow {
         GeneralPrefs.ADB_HELPER_PORT,
         GeneralPrefs.ADB_DIM_AUTO_STOP,
         GeneralPrefs.ALT_MENU,
-        GeneralPrefs.ALT_MUTE,
         GeneralPrefs.ALT_LONG_TIME,
         NoBackupPrefs.ADB_TERMINAL_WARNING,
         NoBackupPrefs.ADVANCED_SETTINGS_EXPANDED,
         GeneralPrefs.APP_PANEL_STEP_DELAY,
         GeneralPrefs.FN_PANEL_HIDE_DELAY,
-        GeneralPrefs.ALT_WHEEL_VOLUME,
         GeneralPrefs.APP_UI_SCALE,
     )
 

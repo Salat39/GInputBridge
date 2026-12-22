@@ -56,8 +56,6 @@
 
     <string name="debug_mode">Debug mode</string>
     <string name="show_touch_logs">Show touch logs</string>
-    <string name="broadcast_intents">Broadcast intents</string>
-    <string name="broadcast_intents_desc">If disabled, sends tap events only to MacroDroid</string>
     <string name="track_keycode_event">Track KeyEvent</string>
     <string name="low_level_key_events">Low-level key events</string>
     <string name="app_panel_step_delay">Step-by-step panel launch timing</string>
@@ -65,7 +63,7 @@
     <string name="custom_long_press_timing">Custom long press timing</string>
     <string name="custom_long_press_timing_desc">Triggers a long press event after a specified time. Works for buttons that send KeyEvent. If a button does not send KeyEvent, the standard long press handler will be used</string>
     <string name="long_press_trigger_timing">Long press trigger timing</string>
-    <string name="alt_long_press_trigger_timing">Alt long press trigger timing</string>
+    <string name="alt_long_press_trigger_timing">Alt Menu long press trigger timing</string>
     <!--    <string name="detect_double_tap">Detect double taps</string>-->
     <!--    <string name="double_click_description">If enabled, a short pause follows a single tap to wait for a second tap. If no second tap occurs within this pause, a single click is triggered. If a second tap is performed, a double click is triggered. With non-blocking double click, there is no pause, and both events (single and double click, if performed) are registered in parallel.</string>-->
     <string name="detect_double_tap">Detect double taps</string>
@@ -646,10 +644,6 @@
     <string name="additional_press_processing">Additional press processing</string>
     <string name="alternative_menu_detection">Alternative Menu detection</string>
     <string name="alternative_menu_detection_desc">If long presses on the Menu button are not detected, try enabling the alternative press detection method for this button</string>
-    <string name="alternative_mute_detection">Alternative Mute detection</string>
-    <string name="alternative_wheel_volume">Detect wheel scrolling</string>
-    <string name="alternative_wheel_volume_desc">Assign actions to scrolling the steering wheel volume roller up and down</string>
-    <string name="alternative_mute_detection_desc">If long presses on the Mute button are not detected, try enabling the alternative press detection method for this button</string>
     <string name="return_to_previous_app">Return to previous app</string>
     <string name="return_to_previous_app_desc">Expands the previously opened application (if it was not closed)</string>
     <string name="media_control_mode_full_title">Full control</string>

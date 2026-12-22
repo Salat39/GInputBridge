@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 object GeneralPrefs {
     val DATA_SYNC_ENABLED = booleanPreferencesKey("MEDIA_DATA_SYNC_ENABLED")
     val DEBUG_MODE = booleanPreferencesKey("DEBUG_MODE")
-    val FULL_BROADCAST = booleanPreferencesKey("FULL_BROADCAST")
     val TRACK_KEY_EVENTS = booleanPreferencesKey("TRACK_KEY_EVENTS")
     val CUSTOM_LONG_PRESS_ENABLED = booleanPreferencesKey("CUSTOM_LONG_PRESS_ENABLED")
     val CUSTOM_LONG_PRESS_TIME = intPreferencesKey("CUSTOM_LONG_PRESS_TIME")
@@ -41,8 +40,6 @@ object GeneralPrefs {
     val ENABLE_ADB_HELPER = booleanPreferencesKey("ENABLE_ADB_HELPER")
     val ADB_HELPER_PORT = intPreferencesKey("ADB_HELPER_PORT")
     val ADB_DIM_AUTO_STOP = booleanPreferencesKey("ADB_DIM_AUTO_STOP")
-    val ALT_MUTE = booleanPreferencesKey("ALT_MUTE")
-    val ALT_WHEEL_VOLUME = booleanPreferencesKey("ALT_WHEEL_VOLUME")
     val ALT_MENU = booleanPreferencesKey("ALT_MENU")
     val ALT_LONG_TIME = intPreferencesKey("ALT_LONG_TIME")
     val APP_PANEL_STEP_DELAY = intPreferencesKey("APP_PANEL_STEP_DELAY")
@@ -76,7 +73,6 @@ object GeneralPrefs {
         get() = listOf(
             DATA_SYNC_ENABLED,
             DEBUG_MODE,
-            FULL_BROADCAST,
             TRACK_KEY_EVENTS,
             CUSTOM_LONG_PRESS_ENABLED,
             CUSTOM_LONG_PRESS_TIME,
@@ -108,8 +104,6 @@ object GeneralPrefs {
             ENABLE_ADB_HELPER,
             ADB_HELPER_PORT,
             ADB_DIM_AUTO_STOP,
-            ALT_MUTE,
-            ALT_WHEEL_VOLUME,
             ALT_MENU,
             ALT_LONG_TIME,
             APP_PANEL_STEP_DELAY,

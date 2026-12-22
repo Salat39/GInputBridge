@@ -131,6 +131,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ObsoleteCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
@@ -173,7 +174,6 @@ class App : Application(), ImageLoaderFactory {
         private const val LOGS_LIMIT = 200
 
         private const val BASE_PATH = "com.salat.gbinder"
-        private const val MACRO_DROID_PACKAGE = "com.arlosoft.macrodroid"
         private const val YAM_PACKAGE = "ru.yandex.music"
         private const val MURGLAR_PACKAGE = "com.badmanners.murglar2"
         private const val VKX_PACKAGE = "ua.itaysonlab.vkx"
@@ -315,7 +315,6 @@ class App : Application(), ImageLoaderFactory {
     // Prefs
     private val isAppEnabled get() = stateKeeper.appEnabled.value
     private var debugMode = false
-    private var fullBroadcast = false
     @Volatile
     private var trackKeyEvents = false
     @Volatile
@@ -346,11 +345,9 @@ class App : Application(), ImageLoaderFactory {
     @Volatile
     private var keyBinds: Map<String, KeyBindConfig> = emptyMap()
     @Volatile
-    private var altMute = false
-    @Volatile
     private var altMenu = false
     @Volatile
-    private var altWheelVolume = false
+    private var wheelVolumeObserved = false
     @Volatile
     private var altLongPressTime = ADDITIONAL_KEYS_MIN_LONG_PRESS_TIME
     @Volatile
@@ -684,27 +681,26 @@ class App : Application(), ImageLoaderFactory {
     // Keys
     // -----------------------------------
 
-    private data class WheelInputMode(val handleKeys: Boolean)
-
     @Volatile
     private var interceptedMuteDownAt = 0L
 
     private val inputListener = object : KeyInputManager.BaseInputListener() {
         private val keyStates = ConcurrentHashMap<Int, KeyState>()
         private val overlayWheelPresses = ConcurrentHashMap.newKeySet<Int>()
+        private val externalHoldJobs = ConcurrentHashMap<Int, Job>()
 
         fun onWheelPress(code: Int): Boolean {
             overlayWheelPresses.remove(code)
             if (GlobalState.keyBindingMode.value) return true
             if (!isAppEnabled) return false
-            val handleWheel = altWheelVolume && !suppressionMode
-            if (handleWheel && OverlayWheel.onPress { action -> overlayStep(code, action) }) {
+            if (suppressionMode) return true
+            if (OverlayWheel.onPress { action -> overlayStep(code, action) }) {
                 overlayWheelPresses.add(code)
                 return true
             }
-            if (handleWheel && GlobalState.climateWheelVolumeActive.value) return true
+            if (GlobalState.climateWheelVolumeActive.value) return true
             if (GlobalState.wheelVolumeBlockedUntil.value > SystemClock.elapsedRealtime()) return true
-            return handleWheel && wheelBindAction(code) != null
+            return wheelBindAction(code) != null
         }
 
         private fun wheelBindAction(code: Int): KeyBindAction? {
@@ -719,7 +715,7 @@ class App : Application(), ImageLoaderFactory {
         }
 
         fun onWheelVolume(code: Int, event: Int) {
-            if (!isAppEnabled || !altWheelVolume) return
+            if (!isAppEnabled) return
             debugDeepLog("[HardKey] code=$code event=$event")
             if (trackKeyEvents) handleKeyCode(code, event, 0)
             if (event == KeyCodeEvent.ACTION_UP && !overlayWheelPresses.remove(code)) {
@@ -744,6 +740,9 @@ class App : Application(), ImageLoaderFactory {
             }
         }
 
+        private fun longPressDelay(useAltTiming: Boolean) =
+            if (useAltTiming) maxOf(customLongPressTime, altLongPressTime.toLong()) else customLongPressTime
+
         private fun handlePress(keyCode: Int, useAltTiming: Boolean = false) {
             // create or reset state
             val state = keyStates.getOrDefault(keyCode, KeyState())
@@ -753,11 +752,7 @@ class App : Application(), ImageLoaderFactory {
 
             // schedule custom long if enabled
             if (customLongPressEnabled) {
-                val delayMs = if (useAltTiming) {
-                    maxOf(customLongPressTime, altLongPressTime.toLong())
-                } else {
-                    customLongPressTime
-                }
+                val delayMs = longPressDelay(useAltTiming)
 
                 val customLongPressTimer = appScope.launch {
                     delay(delayMs)
@@ -935,21 +930,31 @@ class App : Application(), ImageLoaderFactory {
         fun onExternalKeyPressed(keyCode: Int) {
             if (!isAppEnabled) return
 
-            val canCancelMute = keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE && !suppressionMode
-            val hasShortMuteBind = canCancelMute && wheelBindAction(keyCode) != null
-            val cancelMute = canCancelMute && (hasShortMuteBind || GlobalState.keyBindingMode.value)
-            if (!cancelMute && !isAdditionalKey(keyCode)) return
-            if (cancelMute) {
+            if (!isAdditionalKey(keyCode)) return
+            val isMute = keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE
+            if (isMute) {
                 val pressedAt = SystemClock.uptimeMillis()
                 interceptedMuteDownAt = pressedAt
-                appScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-                    delay(PRESS_DISPATCH_DELAY_MS.milliseconds)
-                    if (interceptedMuteDownAt == pressedAt && isAppEnabled && !suppressionMode) {
-                        cancelWheelVolumeKey(keyCode)
+                if (suppressionMode || GlobalState.keyBindingMode.value || wheelBindAction(keyCode) != null) {
+                    appScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                        delay(PRESS_DISPATCH_DELAY_MS.milliseconds)
+                        if (interceptedMuteDownAt == pressedAt && isAppEnabled) {
+                            cancelWheelVolumeKey(keyCode)
+                        }
                     }
                 }
             }
-            if (customShortPressEnabled || cancelMute) handlePress(keyCode, useAltTiming = !hasShortMuteBind)
+            val useAltTiming = keyCode == KeyCode.KEYCODE_R_MENU
+            externalHoldJobs.put(keyCode, appScope.launch {
+                delay(longPressDelay(useAltTiming))
+                handleHoldStart(keyCode, 0)
+                try {
+                    awaitCancellation()
+                } finally {
+                    handleHoldStop(keyCode, 0)
+                }
+            })?.cancel()
+            if (customShortPressEnabled || isMute) handlePress(keyCode, useAltTiming)
 
             if (trackKeyEvents) handleKeyCode(keyCode, KeyCodeEvent.ACTION_DOWN, 0)
         }
@@ -958,13 +963,15 @@ class App : Application(), ImageLoaderFactory {
         fun onExternalKeyReleased(keyCode: Int) {
             if (!isAppEnabled) return
 
-            if (keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE && interceptedMuteDownAt != 0L) {
+            externalHoldJobs.remove(keyCode)?.cancel()
+            val isMute = keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE
+            if (isMute && doubleClickEnabled) keyStates[keyCode]?.singleTimer?.cancel()
+            if (isMute && interceptedMuteDownAt != 0L) {
                 val heldMs = SystemClock.uptimeMillis() - interceptedMuteDownAt
                 interceptedMuteDownAt = 0L
-                if (!customLongPressEnabled && heldMs >= muteLongPressTimeOnRelease()) {
+                if (!customLongPressEnabled && heldMs >= customLongPressTime) {
                     handleSyncLong(keyCode, 0)
                 } else {
-                    if (doubleClickEnabled) keyStates[keyCode]?.singleTimer?.cancel()
                     handleRelease(keyCode, 0)
                 }
             } else if (customShortPressEnabled) handleRelease(keyCode, 0)
@@ -972,14 +979,14 @@ class App : Application(), ImageLoaderFactory {
             if (trackKeyEvents) handleKeyCode(keyCode, KeyCodeEvent.ACTION_UP, 0)
         }
 
-        private fun muteLongPressTimeOnRelease(): Long =
-            if (wheelBindAction(KeyCode.KEYCODE_R_VOLUME_MUTE) != null) customLongPressTime else altLongPressTime.toLong()
-
         // Guard to ensure multi-long combinations that include additional keys
         // are only emitted after the additional key reaches its minimum long threshold.
         private fun Map<Int, KeyState>.shouldDelayMultiLongForAdditionalKeys(): Boolean {
             // Only relevant for actual combos
             if (this.size <= 1) return false
+
+            // Without the custom long timer additional keys never set longPosted
+            if (!customLongPressEnabled) return false
 
             // If combo doesn't include MENU/MUTE, keep legacy behavior unchanged
             val hasAdditional = this.keys.any { isAdditionalKey(it) }
@@ -1009,11 +1016,6 @@ class App : Application(), ImageLoaderFactory {
         launch {
             dataStore.getValueFlow(GeneralPrefs.DEEP_LOGS).collect {
                 deepLogs = it ?: false
-            }
-        }
-        launch {
-            dataStore.getValueFlow(GeneralPrefs.FULL_BROADCAST).collect {
-                fullBroadcast = it ?: false
             }
         }
         launch {
@@ -1173,11 +1175,6 @@ class App : Application(), ImageLoaderFactory {
             }
         }
         launch {
-            dataStore.getValueFlow(GeneralPrefs.ALT_MUTE).collect { enabled ->
-                altMute = enabled ?: true
-            }
-        }
-        launch {
             dataStore.getValueFlow(GeneralPrefs.ALT_MENU).collect { enabled ->
                 altMenu = enabled ?: true
             }
@@ -1190,26 +1187,14 @@ class App : Application(), ImageLoaderFactory {
             }
         }
         launch(Dispatchers.IO) {
-            combine(
-                stateKeeper.appEnabled,
-                dataStore.getValueFlow(GeneralPrefs.ALT_WHEEL_VOLUME, false),
-                GlobalState.wheelVolumeBlockedUntil,
-                GlobalState.climateWheelVolumeActive,
-            ) { enabled, volume, deadline, climateWheel ->
-                val handleKeys = volume || climateWheel
-                if (enabled && (handleKeys || deadline > SystemClock.elapsedRealtime())) {
-                    WheelInputMode(handleKeys)
-                } else null
+            stateKeeper.appEnabled.collectLatest { enabled ->
+                if (!enabled) return@collectLatest
+                observeWheelVolume(
+                    onActive = { wheelVolumeObserved = it },
+                    onKey = inputListener::onWheelVolume,
+                    cancelVolumeOnPress = inputListener::onWheelPress,
+                )
             }
-                .distinctUntilChanged()
-                .collectLatest { mode ->
-                    if (mode == null) return@collectLatest
-                    observeWheelVolume(
-                        onActive = { altWheelVolume = it && mode.handleKeys },
-                        onKey = inputListener::onWheelVolume,
-                        cancelVolumeOnPress = inputListener::onWheelPress,
-                    )
-                }
         }
         launch {
             dataStore.getValueFlow(GeneralPrefs.ALT_LONG_TIME).collect { time ->
@@ -1810,7 +1795,6 @@ class App : Application(), ImageLoaderFactory {
         sourceManagement = dataStore.getValueFlow(GeneralPrefs.LEGACY_SOURCE_MANAGEMENT).first() ?: false
         radioBtControl = dataStore.getValueFlow(GeneralPrefs.RADIO_BT_CONTROL).first() ?: true
         syncKaraokeFocusEnabled()
-        altMute = dataStore.getValueFlow(GeneralPrefs.ALT_MUTE).first() ?: true
         altMenu = dataStore.getValueFlow(GeneralPrefs.ALT_MENU).first() ?: true
     }
 
@@ -2108,8 +2092,8 @@ class App : Application(), ImageLoaderFactory {
 
     private fun isAdditionalKey(keyCode: Int) =
         (altMenu && keyCode == KeyCode.KEYCODE_R_MENU) ||
-                (keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE && (altMute || interceptedMuteDownAt != 0L)) ||
-                (altWheelVolume && (keyCode == KeyCode.KEYCODE_R_VOLUME_UP || keyCode == KeyCode.KEYCODE_R_VOLUME_DOWN))
+                keyCode == KeyCode.KEYCODE_R_VOLUME_MUTE ||
+                (wheelVolumeObserved && (keyCode == KeyCode.KEYCODE_R_VOLUME_UP || keyCode == KeyCode.KEYCODE_R_VOLUME_DOWN))
 
     // -----------------------------------
     // Drive mode
@@ -3846,9 +3830,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendKeyCode(keyCode: Int, event: Int, func: Int) {
         val intent = Intent().apply {
             action = "$BASE_PATH.KEY_EVENT"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCode)
             putExtra("event", event)
             putExtra("func", func)
@@ -3859,9 +3840,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendAdbCommandResult(command: String, result: AdbCommandResult) {
         val intent = Intent().apply {
             action = "$BASE_PATH.ADB_COMMAND_RESULT"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("command", command)
             putExtra("exitCode", result.exitCode)
             putExtra("output", result.output)
@@ -3872,9 +3850,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendShortClick(keyCode: Int) {
         val intent = Intent().apply {
             action = "$BASE_PATH.SHORT_CLICK"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCode)
         }
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
@@ -3883,9 +3858,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendLongPress(keyCode: Int) {
         val intent = Intent().apply {
             action = "$BASE_PATH.LONG_PRESS"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCode)
         }
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
@@ -3894,9 +3866,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendMultiLongPress(keyCodes: List<Int>) {
         val intent = Intent().apply {
             action = "$BASE_PATH.MULTI_LONG_PRESS"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCodes.joinToString("+"))
         }
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
@@ -3905,9 +3874,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendMultiClick(keyCodes: List<Int>) {
         val intent = Intent().apply {
             action = "$BASE_PATH.MULTI_SHORT_CLICK"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCodes.joinToString("+"))
         }
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
@@ -3916,9 +3882,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendDoubleClick(keyCode: Int) {
         val intent = Intent().apply {
             action = "$BASE_PATH.DOUBLE_CLICK"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCode)
         }
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
@@ -3927,9 +3890,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendHoldStart(keyCode: Int) {
         val intent = Intent().apply {
             action = "$BASE_PATH.HOLD_START"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCode)
         }
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
@@ -3938,9 +3898,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendHoldStop(keyCode: Int) {
         val intent = Intent().apply {
             action = "$BASE_PATH.HOLD_STOP"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("code", keyCode)
         }
         appScope.launch(Dispatchers.IO) { sendBroadcast(intent) }
@@ -3953,9 +3910,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendAudioSourceChanged(source: String) = appScope.launch(Dispatchers.IO) {
         val intent = Intent().apply {
             action = "$BASE_PATH.AUDIO_SOURCE_CHANGED"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("source", source)
         }
         sendBroadcast(intent)
@@ -3973,9 +3927,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendPlayState(isPlaying: Boolean) = appScope.launch(Dispatchers.IO) {
         val intent = Intent().apply {
             action = "$BASE_PATH.PLAYBACK_STATE"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("isPlaying", if (isPlaying) "1" else "0")
         }
         debugDeepLog("[PLAYBACK_STATE] isPlaying: $isPlaying")
@@ -3985,9 +3936,6 @@ class App : Application(), ImageLoaderFactory {
     private fun sendPlaybackMetadata(data: PlaybackMetadata) = appScope.launch(Dispatchers.IO) {
         val intent = Intent().apply {
             action = "$BASE_PATH.PLAYBACK_METADATA"
-            if (!fullBroadcast) {
-                `package` = MACRO_DROID_PACKAGE
-            }
             putExtra("id", data.id)
             putExtra("packageName", data.packageName)
             putExtra("appName", data.appName)

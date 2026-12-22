@@ -8,13 +8,6 @@ import com.salat.gbinder.entity.KeyBindPattern
 private fun Int?.isWheelScrollCode() =
     this == KeyCode.KEYCODE_R_VOLUME_UP || this == KeyCode.KEYCODE_R_VOLUME_DOWN
 
-internal fun KeyBindPattern.usesVolumeWheel(): Boolean = when (this) {
-    is KeyBindPattern.ShortClick -> keyCode.isWheelScrollCode()
-    is KeyBindPattern.DoubleClick -> keyCode.isWheelScrollCode()
-    is KeyBindPattern.LongPress -> keyCode.isWheelScrollCode()
-    is KeyBindPattern.MultiLong -> keyCodes.any { it.isWheelScrollCode() }
-}
-
 fun Context.resolveShortClickLabel(code: Int?, compact: Boolean = false): String = if (code.isWheelScrollCode()) {
     getString(if (compact) R.string.kbd_pattern_wheel_scroll2 else R.string.kbd_pattern_wheel_scroll)
 } else {
