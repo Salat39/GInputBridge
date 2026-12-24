@@ -3468,7 +3468,7 @@ class App : Application(), ImageLoaderFactory {
             if (audioControlLock) return
 
             // During phone call
-            // if (disableDuringCall && isCallActive()) return
+            if (mKeyInputManager?.keyController == 3) return
 
             // No media apps
             if (controlMediaApps.isEmpty()) {
